@@ -1749,3 +1749,200 @@ struct AnnotationOnStructField {
 module AnnotationBadValue {
 	@keep(3.5) bool v
 }
+
+// ===== Structs =====
+struct StructComplex #(int FROM, int TO) {
+	int #(FROM, TO) re
+	int #(FROM, TO) im
+}
+struct StructVec #(T, int N) {
+	// Generative code in a struct is metaprogramming, only the non-generative declarations are fields
+	gen int HALF = N / 2
+	T[N] data
+	bool[HALF] flags
+	bool valid
+}
+struct StructNested {
+	StructComplex #(FROM: -8, TO: 8) c
+	StructVec #(T: type int #(FROM: 0, TO: 16), N: 4) v
+}
+struct StructZeroSizedFields {
+	int #(FROM: 0, TO: 1) z
+	bool b
+	int #(FROM: 3, TO: 4)[2] zs
+}
+struct StructAllZeroSized {
+	int #(FROM: 0, TO: 1) z
+}
+struct StructKeywordFields {
+	bool logic
+	bool wire
+	bool x
+}
+extern struct StructExtern {
+	bool[8] data
+	int #(FROM: 0, TO: 16) cnt
+}
+module StructComplexAdd : StructComplex #(FROM: -8, TO: 8) a, StructComplex #(FROM: -8, TO: 8) b -> StructComplex #(FROM: -16, TO: 15) sum {
+	sum.re = a.re + b.re
+	sum.im = a.im + b.im
+}
+module StructUse {
+	input int #(FROM: -8, TO: 8) x
+	input int #(FROM: 0, TO: 16) idx_in
+	input bool cond
+	output int o
+	output bool o2
+
+	StructComplex #(FROM: -8, TO: 8) c
+	c.re = x
+	c.im = 3
+
+	StructComplex #(FROM: -8, TO: 8) d = c
+	// The parameters of sum are found from the output of StructComplexAdd
+	reg StructComplex sum = StructComplexAdd(c, d)
+	o = sum.re + sum.im
+
+	StructNested n
+	n.c = c
+	n.v.data[0] = 1
+	n.v.data[1] = 2
+	n.v.data[2] = idx_in
+	n.v.data[3] = 4
+	n.v.flags = [true, false]
+	n.v.valid = cond
+
+	int[4] data_copy = n.v.data
+	state StructNested st
+	when cond {
+		st = n
+		st.v.data[idx_in % 4] = 7
+	}
+
+	StructComplex #(FROM: -8, TO: 8)[3] arr
+	arr[0] = c
+	arr[1] = d
+	arr[2].re = 1
+	arr[2].im = st.c.im
+	o2 = (arr[idx_in % 3] == c) & st.v.valid & (data_copy[1] == 2)
+}
+module StructZeroSized : StructZeroSizedFields z, StructAllZeroSized az_in -> StructZeroSizedFields o, StructAllZeroSized az, int zz {
+	o = z
+	az = az_in
+	StructZeroSizedFields z2
+	z2.z = az_in.z
+	z2.b = z.b
+	z2.zs = z.zs
+	zz = z2.z + z.zs[1]
+}
+module StructKeywords : StructKeywordFields z -> bool o {
+	o = z.logic & z.wire
+}
+module StructExternUse : StructExtern e -> int o {
+	o = e.cnt
+}
+// The parameter N is inferred from the struct passed in
+module StructGenericParam #(int N) : StructVec #(T: type bool, N) v -> bool[N] o {
+	o = v.data
+}
+module StructGenericUse {
+	input bool b
+	StructVec #(T: type bool, N: 5) v
+	v.data = [true, false, b, false, false]
+	v.flags = [b, b]
+	v.valid = b
+	gen int SZ = sizeof #(T: type StructVec #(T: type bool, N: 5))
+	output bool[SZ] o
+	o[0..5] = StructGenericParam(v)
+	o[5..] = [b, v.valid, v.flags[1]]
+}
+module StructToBits {
+	input int #(FROM: 0, TO: 4) v
+	StructComplex #(FROM: 0, TO: 4)[2] cs
+	cs[0].re = 1
+	cs[0].im = v
+	cs[1].re = 3
+	cs[1].im = 0
+	output bool[8] bits = ToBits #(T: type StructComplex #(FROM: 0, TO: 4)[2])(cs)
+}
+module StructFieldNeverWritten {
+	input int #(FROM: 0, TO: 4) v
+	StructComplex #(FROM: 0, TO: 4) a
+	a.re = v
+	output int o = a.im
+}
+
+struct StructBadBody #(int N) {
+	bool assigned = true
+	if N > 3 {
+		bool optional_field
+	}
+	for int I in 0..N {
+		bool repeated_field
+	}
+	StructKeywords sm
+	when assigned {
+	}
+	action act {}
+	bool lat'3
+	state bool st
+	input bool inp
+}
+extern struct StructExternWithParams #(int N) {
+	bool[N] data
+}
+struct StructUnbounded {
+	int x
+}
+struct StructRecursive {
+	StructRecursive r
+	bool b
+}
+struct StructNegativeSize #(int N) {
+	bool[N] data
+}
+module StructErrUnknownField {
+	StructComplex #(FROM: 0, TO: 4) c
+	bool b = c.nope
+}
+module StructErrFieldOfArray {
+	StructComplex #(FROM: 0, TO: 4)[3] cs
+	int x = cs.re
+}
+module StructErrGenerative {
+	gen StructComplex #(FROM: 0, TO: 4) a
+}
+module StructErrInitial {
+	state StructComplex #(FROM: 0, TO: 4) a
+	initial a.re = 0
+}
+module StructErrUnbounded {
+	StructUnbounded u
+	u.x = 3
+}
+module StructErrRecursive {
+	StructRecursive r
+	r.b = true
+}
+module StructErrNegativeSize {
+	StructNegativeSize #(N: -1) n
+	n.data = []
+}
+module StructErrParamMismatch {
+	StructComplex #(FROM: 0, TO: 4) a
+	a.re = 1
+	a.im = 2
+	// Struct parameters are always exact, there is no subtyping
+	StructComplex #(FROM: 0, TO: 8) b = a
+}
+module StructErrFieldOutOfBounds {
+	StructComplex #(FROM: 0, TO: 4) a
+	a.re = 9
+	a.im = 2
+}
+module StructErrUnresolvedParams {
+	// Struct parameters are not inferred from what is written to the fields
+	StructComplex a
+	a.re = 1
+	a.im = 2
+}

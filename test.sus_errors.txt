@@ -195,6 +195,40 @@
 [INFO  sus_compiler::instantiation::instantiator] Instantiated AnnotationTop #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate AnnotationErrors #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate AnnotationBadValue #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructComplex #(FROM: -16, TO: 15)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructComplex #(FROM: -8, TO: 8)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructComplexAdd #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructVec #(T: type int #(FROM: 0, TO: 16), N: 4)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructNested #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructUse #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructZeroSizedFields #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructAllZeroSized #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructZeroSized #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructKeywordFields #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructKeywords #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructExtern #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructExternUse #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructVec #(T: type bool #(), N: 5)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructGenericParam #(N: 5)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructGenericUse #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructComplex #(FROM: 0, TO: 4)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ToBits #(T: type StructComplex #(FROM: 0, TO: 4)[2])
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructToBits #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructFieldNeverWritten #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrUnknownField #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrFieldOfArray #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrGenerative #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrInitial #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructUnbounded #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrUnbounded #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructRecursive #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrRecursive #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructNegativeSize #(N: -1)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrNegativeSize #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructComplex #(FROM: 0, TO: 8)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrParamMismatch #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrFieldOutOfBounds #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrUnresolvedParams #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -317,6 +351,7 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate latency_cycle_through_many_ports #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate latency_cycle_only_submodule_ports #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate latency_conflict_through_many_ports #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate AnnotationOnStructField #()
 [ERROR sus_compiler::compiler_top] Cannot instantiate use_no_input_module due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_write_to_gen_var due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate make_tree_add due to errors
@@ -395,6 +430,16 @@
 [ERROR sus_compiler::compiler_top] Cannot instantiate TestSplitSubmoduleOutOfBounds due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate AnnotationErrors due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate AnnotationBadValue due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrUnknownField due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrFieldOfArray due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrGenerative due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrInitial due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrUnbounded due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrRecursive due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrNegativeSize due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrParamMismatch due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrFieldOutOfBounds due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructErrUnresolvedParams due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate generative due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate assignment_producer due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_various_assignments due to errors
@@ -5058,6 +5103,13 @@ Warning: The result of this expression is not used. Only function calls can retu
       │     ─┬─  
       │      ╰─── The result of this expression is not used. Only function calls can return nothing. 
 ──────╯
+Warning: Not Instantiating AnnotationOnStructField #() due to abstract typing errors
+      ╭─[ test.sus:1746:8 ]
+      │
+ 1746 │ struct AnnotationOnStructField {
+      │        ───────────┬───────────  
+      │                   ╰───────────── Not Instantiating AnnotationOnStructField #() due to abstract typing errors
+──────╯
 Error: Annotations can't be placed on struct fields
       ╭─[ test.sus:1747:2 ]
       │
@@ -5085,6 +5137,338 @@ Warning: Unused Variable: This variable does not affect the output ports of this
  1750 │     @keep(3.5) bool v
       │                     ┬  
       │                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: a.im is never written to.
+      ╭─[ test.sus:1870:34 ]
+      │
+ 1870 │     StructComplex #(FROM: 0, TO: 4) a
+      │                                     ┬  
+      │                                     ╰── a.im is never written to.
+──────╯
+Error: Struct fields cannot be assigned within the struct. A struct only declares its fields
+      ╭─[ test.sus:1876:2 ]
+      │
+ 1876 │     bool assigned = true
+      │     ──────┬──┬───  
+      │           ╰──────── Struct fields cannot be assigned within the struct. A struct only declares its fields
+      │              │     
+      │              ╰───── 'assigned' declared here
+──────╯
+Error: Struct fields cannot be declared within 'if' or 'for'. Optional fields are not supported
+      ╭─[ test.sus:1878:3 ]
+      │
+ 1878 │        bool optional_field
+      │        ─────────┬─────────  
+      │                 ╰─────────── Struct fields cannot be declared within 'if' or 'for'. Optional fields are not supported
+──────╯
+Error: Struct fields cannot be declared within 'if' or 'for'. Optional fields are not supported
+      ╭─[ test.sus:1881:3 ]
+      │
+ 1881 │        bool repeated_field
+      │        ─────────┬─────────  
+      │                 ╰─────────── Struct fields cannot be declared within 'if' or 'for'. Optional fields are not supported
+──────╯
+Error: Structs cannot contain submodules
+      ╭─[ test.sus:1883:17 ]
+      │
+ 1883 │     StructKeywords sm
+      │                    ─┬  
+      │                     ╰── Structs cannot contain submodules
+──────╯
+Error: Structs cannot contain 'when'. Only generative code is allowed in a struct
+      ╭─[ test.sus:1884:2 ]
+      │
+ 1884 │     when assigned {
+      │     ──┬─  
+      │       ╰─── Structs cannot contain 'when'. Only generative code is allowed in a struct
+──────╯
+Error: Structs cannot contain a 'action'
+      ╭─[ test.sus:1886:2 ]
+      │
+ 1886 │     action act {}
+      │     ───┬──  
+      │        ╰──── Structs cannot contain a 'action'
+──────╯
+Error: Struct fields cannot have a latency specifier. All fields of a struct have the same latency
+      ╭─[ test.sus:1887:11 ]
+      │
+ 1887 │     bool lat'3
+      │              ┬  
+      │              ╰── Struct fields cannot have a latency specifier. All fields of a struct have the same latency
+──────╯
+Error: This can't be used in struct fields
+      ╭─[ test.sus:1888:2 ]
+      │
+ 1888 │     state bool st
+      │     ──┬──  
+      │       ╰──── This can't be used in struct fields
+──────╯
+Error: This can't be used in struct fields
+      ╭─[ test.sus:1889:2 ]
+      │
+ 1889 │     input bool inp
+      │     ──┬──  
+      │       ╰──── This can't be used in struct fields
+──────╯
+Error: 'extern' structs may not have template parameters
+      ╭─[ test.sus:1891:44 ]
+      │
+ 1891 │ extern struct StructExternWithParams #(int N) {
+      │                                            ┬  
+      │                                            ╰── 'extern' structs may not have template parameters
+──────╯
+Error: The type of field 'x' is not fully specified: 'int #(FROM: ?, TO: ?)'. The fields of a struct must have a fully specified type.
+      ╭─[ test.sus:1895:2 ]
+      │
+ 1895 │     int x
+      │     ──┬──  
+      │       ╰──── The type of field 'x' is not fully specified: 'int #(FROM: ?, TO: ?)'. The fields of a struct must have a fully specified type.
+──────╯
+Error: StructRecursive #() contains itself! A struct of infinite size is not allowed.
+Current Instantiation Stack:
+- StructErrRecursive #()
+- StructRecursive #()
+- StructRecursive #()
+      ╭─[ test.sus:1898:2 ]
+      │
+ 1898 │     StructRecursive r
+      │     ────────┬────────  
+      │             ╰────────── StructRecursive #() contains itself! A struct of infinite size is not allowed.
+Current Instantiation Stack:
+- StructErrRecursive #()
+- StructRecursive #()
+- StructRecursive #()
+──────╯
+Error: Array size must not be negative! It was -1
+      ╭─[ test.sus:1902:7 ]
+      │
+ 1902 │     bool[N] data
+      │          ┬  
+      │          ╰── Array size must not be negative! It was -1
+──────╯
+Warning: Not Instantiating StructErrUnknownField #() due to abstract typing errors
+      ╭─[ test.sus:1904:8 ]
+      │
+ 1904 │ module StructErrUnknownField {
+      │        ──────────┬──────────  
+      │                  ╰──────────── Not Instantiating StructErrUnknownField #() due to abstract typing errors
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1905:34 ]
+      │
+ 1905 │     StructComplex #(FROM: 0, TO: 4) c
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1906:7 ]
+      │
+ 1906 │     bool b = c.nope
+      │          ┬  
+      │          ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: No such field 'nope' on StructComplex. Available fields are 're', 'im'
+      ╭─[ test.sus:1906:13 ]
+      │
+ 1906 │     bool b = c.nope
+      │                ──┬─  
+      │                  ╰─── No such field 'nope' on StructComplex. Available fields are 're', 'im'
+      │
+      ├─[ test.sus:1906:13 ]
+      │
+ 1754 │ struct StructComplex #(int FROM, int TO) {
+      │        ──────┬──────  
+      │              ╰──────── 'StructComplex' defined here
+──────╯
+Warning: Not Instantiating StructErrFieldOfArray #() due to abstract typing errors
+      ╭─[ test.sus:1908:8 ]
+      │
+ 1908 │ module StructErrFieldOfArray {
+      │        ──────────┬──────────  
+      │                  ╰──────────── Not Instantiating StructErrFieldOfArray #() due to abstract typing errors
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1909:37 ]
+      │
+ 1909 │     StructComplex #(FROM: 0, TO: 4)[3] cs
+      │                                        ─┬  
+      │                                         ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1910:6 ]
+      │
+ 1910 │     int x = cs.re
+      │         ┬  
+      │         ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Arrays must be indexed down to a single struct before accessing the field 're'
+      ╭─[ test.sus:1910:13 ]
+      │
+ 1910 │     int x = cs.re
+      │                ─┬  
+      │                 ╰── Arrays must be indexed down to a single struct before accessing the field 're'
+──────╯
+Warning: Not Instantiating StructErrGenerative #() due to abstract typing errors
+      ╭─[ test.sus:1912:8 ]
+      │
+ 1912 │ module StructErrGenerative {
+      │        ─────────┬─────────  
+      │                 ╰─────────── Not Instantiating StructErrGenerative #() due to abstract typing errors
+──────╯
+Error: Structs cannot be used in generative code (yet). Only non-generative wires can be structs
+      ╭─[ test.sus:1913:2 ]
+      │
+ 1913 │     gen StructComplex #(FROM: 0, TO: 4) a
+      │     ──────────────────┬──────────────────  
+      │                       ╰──────────────────── Structs cannot be used in generative code (yet). Only non-generative wires can be structs
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1913:38 ]
+      │
+ 1913 │     gen StructComplex #(FROM: 0, TO: 4) a
+      │                                         ┬  
+      │                                         ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Not Instantiating StructErrInitial #() due to abstract typing errors
+      ╭─[ test.sus:1915:8 ]
+      │
+ 1915 │ module StructErrInitial {
+      │        ────────┬───────  
+      │                ╰───────── Not Instantiating StructErrInitial #() due to abstract typing errors
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1916:40 ]
+      │
+ 1916 │     state StructComplex #(FROM: 0, TO: 4) a
+      │                                           ┬  
+      │                                           ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Structs cannot have an initial value (yet)
+      ╭─[ test.sus:1917:2 ]
+      │
+ 1917 │     initial a.re = 0
+      │     ───┬───  
+      │        ╰───── Structs cannot have an initial value (yet)
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:1920:18 ]
+      │
+ 1920 │     StructUnbounded u
+      │                     ┬  
+      │                     ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1920:18 ]
+      │
+ 1920 │     StructUnbounded u
+      │                     ┬  
+      │                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:1924:18 ]
+      │
+ 1924 │     StructRecursive r
+      │                     ┬  
+      │                     ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1924:18 ]
+      │
+ 1924 │     StructRecursive r
+      │                     ┬  
+      │                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:1928:30 ]
+      │
+ 1928 │     StructNegativeSize #(N: -1) n
+      │                                 ┬  
+      │                                 ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1928:30 ]
+      │
+ 1928 │     StructNegativeSize #(N: -1) n
+      │                                 ┬  
+      │                                 ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:1932:34 ]
+      │
+ 1932 │     StructComplex #(FROM: 0, TO: 4) a
+      │                                     ┬  
+      │                                     ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1932:34 ]
+      │
+ 1932 │     StructComplex #(FROM: 0, TO: 4) a
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1936:34 ]
+      │
+ 1936 │     StructComplex #(FROM: 0, TO: 8) b = a
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Typecheck error: In select, found StructComplex #(FROM: 0, TO: 4), but expected StructComplex #(FROM: 0, TO: 8)
+      ╭─[ test.sus:1936:38 ]
+      │
+ 1936 │     StructComplex #(FROM: 0, TO: 8) b = a
+      │                                         ┬  
+      │                                         ╰── Typecheck error: In select, found StructComplex #(FROM: 0, TO: 4), but expected StructComplex #(FROM: 0, TO: 8)
+      │
+      ├─[ test.sus:1936:38 ]
+      │
+ 1932 │     StructComplex #(FROM: 0, TO: 4) a
+      │                                     ┬  
+      │                                     ╰── a declared here of type StructComplex #(FROM: 0, TO: 4)
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:1939:34 ]
+      │
+ 1939 │     StructComplex #(FROM: 0, TO: 4) a
+      │                                     ┬  
+      │                                     ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1939:34 ]
+      │
+ 1939 │     StructComplex #(FROM: 0, TO: 4) a
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Typecheck error: In multiplexer, found int #(FROM: 9, TO: 10), which is not a subtype of the expected type int #(FROM: 0, TO: 4)
+      ╭─[ test.sus:1940:9 ]
+      │
+ 1940 │     a.re = 9
+      │     ──┬─   ┬  
+      │       ╰─────── Writing to this, which has type StructComplex #(FROM: 0, TO: 4)
+      │            │  
+      │            ╰── Typecheck error: In multiplexer, found int #(FROM: 9, TO: 10), which is not a subtype of the expected type int #(FROM: 0, TO: 4)
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:1945:16 ]
+      │
+ 1945 │     StructComplex a
+      │                   ┬  
+      │                   ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Error: Some parameters of 'a' were still unknown: StructComplex #(FROM: ?, TO: ?)
+      ╭─[ test.sus:1945:16 ]
+      │
+ 1945 │     StructComplex a
+      │                   ┬  
+      │                   ╰── Some parameters of 'a' were still unknown: StructComplex #(FROM: ?, TO: ?)
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:1945:16 ]
+      │
+ 1945 │     StructComplex a
+      │                   ┬  
+      │                   ╰── Unused Variable: This variable does not affect the output ports of this module
 ──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
@@ -8195,6 +8579,14 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for TestAlwaysValid #() as "TestAlwaysValid"
 [INFO  sus_compiler::codegen] Code generated for AnnotationSub #() as "AnnotationSub"
 [INFO  sus_compiler::codegen] Code generated for AnnotationTop #() as "AnnotationTop"
+[INFO  sus_compiler::codegen] Code generated for StructComplexAdd #() as "StructComplexAdd"
+[INFO  sus_compiler::codegen] Code generated for StructUse #() as "StructUse"
+[INFO  sus_compiler::codegen] Code generated for StructZeroSized #() as "StructZeroSized"
+[INFO  sus_compiler::codegen] Code generated for StructKeywords #() as "StructKeywords"
+[INFO  sus_compiler::codegen] Code generated for StructExternUse #() as "StructExternUse"
+[INFO  sus_compiler::codegen] Code generated for StructGenericUse #() as "StructGenericUse"
+[INFO  sus_compiler::codegen] Code generated for StructToBits #() as "StructToBits"
+[INFO  sus_compiler::codegen] Code generated for StructFieldNeverWritten #() as "StructFieldNeverWritten"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

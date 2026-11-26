@@ -4,10 +4,13 @@ mod system_verilog;
 
 use log::logger;
 
+use crate::codegen::system_verilog::generate_struct_typedef;
 use crate::codegen::system_verilog::generate_systemverilog;
 use crate::codegen::system_verilog::generate_testbench_stub;
 use crate::prelude::*;
 
+use crate::instantiation::InstantiatedStruct;
+use crate::typing::concrete_type::ConcreteType;
 use crate::{InstantiatedModule, Linker};
 
 use crate::config::{TargetLanguage, VERSION_INFO, config};
@@ -60,6 +63,51 @@ fn order_dependencies<'inst>(
     stack.push(md);
 }
 
+/// The structs for which a type definition must be generated, such that every struct comes after the structs it contains.
+///
+/// `extern` structs are defined externally, and zero-sized structs are never generated.
+#[derive(Default)]
+struct StructTypedefs<'inst> {
+    seen: HashSet<*const InstantiatedStruct>,
+    ordered: Vec<&'inst InstantiatedStruct>,
+}
+
+impl<'inst> StructTypedefs<'inst> {
+    fn add_structs_in_module(&mut self, md: &'inst InstantiatedModule) {
+        for (_, w) in &md.wires {
+            self.add_structs_in_type(&w.typ);
+        }
+    }
+    fn add_structs_in_type(&mut self, typ: &'inst ConcreteType) {
+        match typ {
+            ConcreteType::Array(arr_box) => self.add_structs_in_type(&arr_box.0),
+            ConcreteType::Named { instance, .. } => {
+                // Builtin types have no instance
+                let Some(instance) = instance.get() else {
+                    return;
+                };
+                let instance: &InstantiatedStruct = instance;
+                if !self.seen.insert(instance) {
+                    return;
+                }
+                for (_, field) in &instance.fields {
+                    self.add_structs_in_type(&field.typ);
+                }
+                if instance.is_extern || typ.sizeof() == ibig::ubig!(0) {
+                    return;
+                }
+                self.ordered.push(instance);
+            }
+        }
+    }
+    fn generate(&self) -> String {
+        self.ordered
+            .iter()
+            .map(|instance| generate_struct_typedef(instance))
+            .collect()
+    }
+}
+
 pub fn codegen(linker: &Linker) {
     let config = config();
     if config.codegen_file.is_none() && config.codegen_separate_folder.is_none() {
@@ -87,6 +135,14 @@ pub fn codegen(linker: &Linker) {
             );
         }
 
+        let mut struct_typedefs = StructTypedefs::default();
+        for md in dependency_stack.iter().rev() {
+            struct_typedefs.add_structs_in_module(md);
+        }
+        if let Err(e) = out_file.write(struct_typedefs.generate().as_bytes()) {
+            fatal_exit!("Error while writing to {}: {e}", path.to_string_lossy());
+        }
+
         for md in dependency_stack.iter().rev() {
             let code = generate_systemverilog(md, linker);
             if let Err(e) = out_file.write(code.as_bytes()) {
@@ -106,6 +162,21 @@ pub fn codegen(linker: &Linker) {
                 "Codegen to directory {}",
                 output_folder.canonicalize().unwrap().to_string_lossy()
             );
+        }
+
+        // Structs are shared between modules, so they get a file of their own
+        let mut struct_typedefs = StructTypedefs::default();
+        for (_global_ref, inst) in linker.instantiator.iter() {
+            if !inst.errors.did_error {
+                struct_typedefs.add_structs_in_module(inst);
+            }
+        }
+        if !struct_typedefs.ordered.is_empty() {
+            let path = output_folder.join("sus_structs.sv");
+            let mut out_file = make_output_file(&path);
+            if let Err(e) = out_file.write(struct_typedefs.generate().as_bytes()) {
+                fatal_exit!("Error while writing to {}: {e}", path.to_string_lossy());
+            }
         }
 
         for (id, md) in &linker.modules {

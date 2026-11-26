@@ -101,7 +101,24 @@ impl<T: Clone> PathRange<T> {
 
                 self.apply_range(wires, rest, typ, from..to, f)
             }
+            RealWirePathElem::Field { field, .. } => {
+                let fields = &typ.unwrap_struct_instance().fields;
+
+                let nested_ranges = self.split_up(fields.len());
+                nested_ranges[field.get_hidden_value()].apply(rest, wires, &fields[*field].typ, f)
+            }
         }
+    }
+    /// Makes this a [PathRange::Partial] with `num_slots` slots
+    fn split_up(&mut self, num_slots: usize) -> &mut Vec<PathRange<T>> {
+        if let PathRange::Full(shared_v) = self {
+            *self = PathRange::Partial(vec![PathRange::Full(shared_v.clone()); num_slots]);
+        }
+        let PathRange::Partial(nested_ranges) = self else {
+            unreachable!()
+        };
+        assert_eq!(nested_ranges.len(), num_slots);
+        nested_ranges
     }
     fn apply_range(
         &mut self,
@@ -117,18 +134,7 @@ impl<T: Clone> PathRange<T> {
         };
         let sz: usize = sz.unwrap_integer().try_into()?;
 
-        match std::mem::replace(self, PathRange::Partial(Vec::new())) {
-            PathRange::Full(shared_v) => {
-                *self = PathRange::Partial(vec![PathRange::Full(shared_v); sz]);
-            }
-            PathRange::Partial(path_ranges) => {
-                *self = PathRange::Partial(path_ranges);
-            }
-        }
-
-        let PathRange::Partial(nested_ranges) = self else {
-            unreachable!()
-        };
+        let nested_ranges = self.split_up(sz);
         for idx in requested_range {
             nested_ranges[idx].apply(rest, wires, content, f)?;
         }
@@ -172,17 +178,34 @@ impl PathRange<usize> {
         });
         used_exactly_once
     }
-    /// Finds the first region of slots that no counted path touches, as one index range per array dimension. None if every slot is touched.
-    pub fn find_unused_path(&self, typ: &ConcreteType) -> Option<Vec<Range<usize>>> {
+    /// Finds the first region of slots that no counted path touches. None if every slot is touched.
+    ///
+    /// The region is returned as the path to append to the wire's name: one index (`[3]`) or index range (`[2:5]`) per array dimension, and `.field` for struct fields
+    pub fn find_unused_path(&self, typ: &ConcreteType) -> Option<String> {
         match self {
-            PathRange::Full(0) => Some(Vec::new()),
+            PathRange::Full(0) => Some(String::new()),
             PathRange::Full(_) => None,
             PathRange::Partial(sub_ranges) => {
                 match typ {
-                    ConcreteType::Named(_) => todo!("Structs"),
+                    ConcreteType::Named { .. } => {
+                        let fields = &typ.unwrap_struct_instance().fields;
+                        for ((_, field), p) in zip_eq(fields.iter(), sub_ranges) {
+                            if let Some(found_sub_path) = p.find_unused_path(&field.typ) {
+                                return Some(format!(".{}{found_sub_path}", field.name));
+                            }
+                        }
+                    }
                     ConcreteType::Array(arr) => {
                         let (content, _sz) = arr.deref();
-                        let mut found_missing: Option<(usize, Vec<Range<usize>>)> = None;
+                        let display_range = |range: Range<usize>| {
+                            if range.len() == 1 {
+                                format!("[{}]", range.start)
+                            } else {
+                                assert!(!range.is_empty());
+                                format!("[{}:{}]", range.start, range.end)
+                            }
+                        };
+                        let mut found_missing: Option<(usize, String)> = None;
                         for (idx, p) in sub_ranges.iter().enumerate() {
                             if let Some(found_missing) = &mut found_missing {
                                 if let Some(found_sub_path) = p.find_unused_path(content)
@@ -190,10 +213,8 @@ impl PathRange<usize> {
                                 {
                                 } else {
                                     // The end of the unused region.
-                                    let range_here = found_missing.0..idx;
-                                    let mut found_missing = std::mem::take(&mut found_missing.1);
-                                    found_missing.insert(0, range_here);
-                                    return Some(found_missing);
+                                    let range_here = display_range(found_missing.0..idx);
+                                    return Some(format!("{range_here}{}", found_missing.1));
                                 }
                             } else if let Some(found_sub_path) = p.find_unused_path(content) {
                                 found_missing = Some((idx, found_sub_path));
@@ -214,7 +235,9 @@ impl MultiplexerSource {
     fn always_writes_its_slots(&self) -> bool {
         self.condition.is_empty()
             && self.to_path.iter().all(|e| match e {
-                RealWirePathElem::ConstIndex { .. } | RealWirePathElem::Slice { .. } => true,
+                RealWirePathElem::ConstIndex { .. }
+                | RealWirePathElem::Slice { .. }
+                | RealWirePathElem::Field { .. } => true,
                 RealWirePathElem::Index { .. } | RealWirePathElem::PartSelect { .. } => false,
             })
     }

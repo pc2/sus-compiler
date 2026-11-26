@@ -8,9 +8,11 @@ use std::rc::Rc;
 use crate::{
     config::config,
     errors::ErrorLevel,
+    errors::ErrorStore,
+    flattening::StructType,
     instantiation::{clocks::process_clocks, unique_names::deconflict_module_name},
-    linker::{LinkerFiles, LinkerGlobals},
-    typing::concrete_type::ConcreteGlobalReference,
+    linker::{GlobalUUID, IsExtern, LinkerFiles, LinkerGlobals},
+    typing::{concrete_type::ConcreteGlobalReference, template::TemplateKind},
 };
 
 /// Stored per module [crate::flattening::Module].
@@ -20,22 +22,79 @@ use crate::{
 /// Also, with incremental builds (#49) this will be a prime area for investigation
 #[derive(Debug, Default)]
 pub struct Instantiator {
-    cache: BTreeMap<Rc<ConcreteGlobalReference<ModuleUUID>>, InstantiatorCacheElem>,
+    cache: InstantiatorCache<InstantiatedModule>,
+    struct_cache: InstantiatorCache<InstantiatedStruct>,
     /// Some mangled names may map to the same mangled name: `MyMod#(STR: "%")` and `MyMod#(STR: "/")` map to `MyMod_STR`.
+    ///
+    /// Shared by modules and structs
     mangled_name_deconflicter: HashSet<String>,
-    stack: Vec<Rc<ConcreteGlobalReference<ModuleUUID>>>,
+    /// The modules and structs currently being instantiated
+    stack: Vec<InstantiationStackElem>,
     pub tops: Vec<ConcreteGlobalReference<ModuleUUID>>,
 }
 
+type InstantiatorCache<Inst> =
+    BTreeMap<Rc<ConcreteGlobalReference<<Inst as Instantiable>::ID>>, InstantiatorCacheElem<Inst>>;
+
 #[derive(Debug)]
-enum InstantiatorCacheElem {
-    InProgress,
-    Done(Rc<InstantiatedModule>),
+struct InstantiationStackElem {
+    id: GlobalUUID,
+    /// As displayed by [ConcreteGlobalReference::display]
+    name: String,
 }
-impl InstantiatorCacheElem {
-    pub fn unwrap(&self) -> &Rc<InstantiatedModule> {
+
+#[derive(Debug)]
+enum InstantiatorCacheElem<Inst> {
+    InProgress,
+    Done(Rc<Inst>),
+}
+impl<Inst: std::fmt::Debug> InstantiatorCacheElem<Inst> {
+    pub fn unwrap(&self) -> &Rc<Inst> {
         let_unwrap!(Self::Done(v), self);
         v
+    }
+}
+
+/// The globals that the [Instantiator] instantiates and caches: [InstantiatedModule] and [InstantiatedStruct]. See [Instantiator::instantiate_cached]
+trait Instantiable: Sized + std::fmt::Debug {
+    type ID: Copy + Ord + Into<GlobalUUID>;
+    /// Follows the name of the object in the error for an object that needs itself to be instantiated
+    const SELF_RECURSION_MESSAGE: &'static str;
+
+    // The key's only interior mutability is [crate::typing::concrete_type::StructInstanceCache], which takes no part in its ordering
+    #[allow(clippy::mutable_key_type)]
+    fn cache(instantiator: &mut Instantiator) -> &mut InstantiatorCache<Self>;
+    fn did_error(&self) -> bool;
+    fn name(&self) -> &str;
+}
+impl Instantiable for InstantiatedModule {
+    type ID = ModuleUUID;
+    const SELF_RECURSION_MESSAGE: &'static str =
+        "depends on itself! Infinite Submodule Recursion is not allowed.";
+
+    fn cache(instantiator: &mut Instantiator) -> &mut InstantiatorCache<Self> {
+        &mut instantiator.cache
+    }
+    fn did_error(&self) -> bool {
+        self.errors.did_error
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+impl Instantiable for InstantiatedStruct {
+    type ID = TypeUUID;
+    const SELF_RECURSION_MESSAGE: &'static str =
+        "contains itself! A struct of infinite size is not allowed.";
+
+    fn cache(instantiator: &mut Instantiator) -> &mut InstantiatorCache<Self> {
+        &mut instantiator.struct_cache
+    }
+    fn did_error(&self) -> bool {
+        self.errors.did_error
+    }
+    fn name(&self) -> &str {
+        &self.name
     }
 }
 
@@ -44,10 +103,40 @@ pub enum InstantiateError {
     RecursionLimitExceeded { message: String },
 }
 
+/// Turns the name of a concrete global, like `MyMod #(T: type bool #()[32], SIZE: 0)`, into a SystemVerilog identifier: `MyMod_T_type_bool_32_SIZE_0`
+///
+/// Distinct names may map to the same identifier: `MyMod #(STR: "%")` and `MyMod #(STR: "/")` both map to `MyMod_STR`.
+pub fn mangle_global_name(name: &str) -> String {
+    let mut result = String::with_capacity(name.len());
+
+    let mut last_was_underscore = false;
+    for c in name.chars() {
+        if c.is_alphanumeric() {
+            result.push(c);
+            last_was_underscore = false;
+        } else if c == '-' {
+            result.push('N');
+            last_was_underscore = false;
+        } else {
+            // Max 1 underscore at a time, as some tools don't like it (#128)
+            if !last_was_underscore {
+                result.push('_');
+            }
+            last_was_underscore = true;
+        }
+    }
+    result = result.trim_matches('_').to_owned();
+
+    // A module named after a SystemVerilog keyword (`module xor {}`) would produce invalid SystemVerilog
+    deconflict_module_name(&mut result);
+    result
+}
+
 impl Instantiator {
     pub fn new() -> Self {
         Self {
             cache: BTreeMap::new(),
+            struct_cache: BTreeMap::new(),
             mangled_name_deconflicter: HashSet::new(),
             stack: Vec::new(),
             tops: Vec::new(),
@@ -56,33 +145,13 @@ impl Instantiator {
 
     pub fn clear_instances(&mut self) {
         self.cache.clear();
+        self.struct_cache.clear();
         self.mangled_name_deconflicter.clear();
     }
 
     /// Mangle the module name for use in code generation
     fn mangle_name(&mut self, name: &str) -> String {
-        let mut result = String::with_capacity(name.len());
-
-        let mut last_was_underscore = false;
-        for c in name.chars() {
-            if c.is_alphanumeric() {
-                result.push(c);
-                last_was_underscore = false;
-            } else if c == '-' {
-                result.push('N');
-                last_was_underscore = false;
-            } else {
-                // Max 1 underscore at a time, as some tools don't like it (#128)
-                if !last_was_underscore {
-                    result.push('_');
-                }
-                last_was_underscore = true;
-            }
-        }
-        result = result.trim_matches('_').to_owned();
-
-        // A module named after a SystemVerilog keyword (`module xor {}`) would produce invalid SystemVerilog
-        deconflict_module_name(&mut result);
+        let result = mangle_global_name(name);
 
         if self.mangled_name_deconflicter.insert(result.clone()) {
             // Try the non-deduplicated version first
@@ -102,14 +171,94 @@ impl Instantiator {
         }
     }
 
-    pub fn display_cur_stack(&self, globals: &LinkerGlobals) -> impl Display {
+    pub fn display_cur_stack(&self) -> impl Display {
         from_fn(|f| {
             write!(f, "Current Instantiation Stack:")?;
             for e in &self.stack {
-                write!(f, "\n- {}", e.display(globals))?;
+                write!(f, "\n- {}", e.name)?;
             }
             Ok(())
         })
+    }
+
+    /// The code path shared by everything that is instantiated: modules and structs.
+    ///
+    /// Looks up `object_id` in the cache. If it isn't there, `build` creates the instance, with `object_id` on the instantiation stack.
+    fn instantiate_cached<Inst: Instantiable>(
+        &mut self,
+        globals: &LinkerGlobals,
+        linker_files: &LinkerFiles,
+        object_id: ConcreteGlobalReference<Inst::ID>,
+        build: impl FnOnce(&mut Self, Rc<ConcreteGlobalReference<Inst::ID>>, String) -> Inst,
+    ) -> Result<Rc<Inst>, InstantiateError> {
+        let instance = if let Some(found) = Inst::cache(self).get(&object_id) {
+            match found {
+                InstantiatorCacheElem::Done(instance) => instance.clone(),
+                InstantiatorCacheElem::InProgress => {
+                    let obj_name = object_id.display(globals);
+                    return Err(InstantiateError::RecursionLimitExceeded {
+                        message: format!(
+                            "{obj_name} {}\n{}\n- {obj_name}",
+                            Inst::SELF_RECURSION_MESSAGE,
+                            self.display_cur_stack()
+                        ),
+                    });
+                }
+            }
+        } else {
+            let recursion_limit = config().recursion_limit;
+            let global_id: GlobalUUID = object_id.id.into();
+            if self.stack.len() > recursion_limit {
+                // Make sure we trigger on an actually recursive call, and not on the submodules of some innocent non-recursive submodule used within a deep recursion.
+                // "10" occurences of this module name in the recursion stack seems good enough to call it "part of the bad recursion"
+                if self.stack.iter().filter(|e| e.id == global_id).count() > 10 {
+                    return Err(InstantiateError::RecursionLimitExceeded {
+                        message: format!(
+                            "Recursion limit ({recursion_limit}) reached! If a deeply nested recursion is intended, pass a higher value for `--recursion-limit`.\n{}",
+                            self.display_cur_stack()
+                        ),
+                    });
+                }
+            }
+            let global_ref = Rc::new(object_id);
+            let name = global_ref.display(globals).to_string();
+            self.stack.push(InstantiationStackElem {
+                id: global_id,
+                name: name.clone(),
+            });
+            assert!(
+                Inst::cache(self)
+                    .insert(global_ref.clone(), InstantiatorCacheElem::InProgress)
+                    .is_none()
+            );
+
+            let result = crate::debug::debug_context("instantiating", name.clone(), || {
+                build(self, global_ref.clone(), name)
+            });
+
+            let file = globals[global_id].name_span.file;
+            if !linker_files[file].is_tops {
+                if result.did_error() {
+                    error!("Failed to instantiate {}", result.name());
+                } else {
+                    info!("Instantiated {}", result.name());
+                }
+            }
+
+            self.stack.pop(); // should pop the global_ref we pushed to earlier
+            let result = Rc::new(result);
+            let_unwrap!(
+                Some(InstantiatorCacheElem::InProgress),
+                Inst::cache(self).insert(global_ref, InstantiatorCacheElem::Done(result.clone()))
+            );
+            result
+        };
+
+        if !instance.did_error() {
+            Ok(instance)
+        } else {
+            Err(InstantiateError::ErrorInModule)
+        }
     }
 
     pub fn instantiate(
@@ -118,94 +267,202 @@ impl Instantiator {
         linker_files: &LinkerFiles,
         object_id: ConcreteGlobalReference<ModuleUUID>,
     ) -> Result<Rc<InstantiatedModule>, InstantiateError> {
-        let instance = if let Some(found) = self.cache.get(&object_id) {
-            match found {
-                InstantiatorCacheElem::Done(instantiated_module) => instantiated_module.clone(),
-                InstantiatorCacheElem::InProgress => {
-                    let obj_name = object_id.display(globals);
-                    return Err(InstantiateError::RecursionLimitExceeded {
-                        message: format!(
-                            "{obj_name} depends on itself! Infinite Submodule Recursion is not allowed.\n{}\n- {obj_name}",
-                            self.display_cur_stack(globals)
-                        ),
-                    });
-                }
-            }
-        } else {
-            let recursion_limit = config().recursion_limit;
-            if self.stack.len() > recursion_limit {
-                // Make sure we trigger on an actually recursive call, and not on the submodules of some innocent non-recursive submodule used within a deep recursion.
-                // "10" occurences of this module name in the recursion stack seems good enough to call it "part of the bad recursion"
-                if self.stack.iter().filter(|e| e.id == object_id.id).count() > 10 {
-                    return Err(InstantiateError::RecursionLimitExceeded {
-                        message: format!(
-                            "Recursion limit ({recursion_limit}) reached! If a deeply nested recursion is intended, pass a higher value for `--recursion-limit`.\n{}",
-                            self.display_cur_stack(globals)
-                        ),
-                    });
-                }
-            }
-            let global_ref = Rc::new(object_id);
-            self.stack.push(global_ref.clone());
-            assert!(
-                self.cache
-                    .insert(global_ref.clone(), InstantiatorCacheElem::InProgress)
-                    .is_none()
-            );
+        self.instantiate_cached(globals, linker_files, object_id, |slf, global_ref, name| {
+            let mangled_name = slf.mangle_name(&name);
 
-            let name = global_ref.display(globals).to_string();
-
-            let result = crate::debug::debug_context("instantiating", name, || {
-                let name = global_ref.display(globals).to_string();
-                let mangled_name = self.mangle_name(&name);
-
-                match start_instantiation(
-                    globals,
-                    linker_files,
-                    global_ref.clone(),
-                    name,
-                    mangled_name,
-                ) {
-                    Ok(mut context) => {
-                        loop {
-                            let submodules_to_instantiate = context.typecheck_step();
-                            if submodules_to_instantiate.is_empty() {
-                                break;
-                            }
-                            for (sm_id, sm_ref) in submodules_to_instantiate {
-                                let instance = self.instantiate(globals, linker_files, sm_ref);
-                                context.apply_instantiated_submodule(sm_id, instance);
-                            }
+            match start_instantiation(
+                slf,
+                globals,
+                linker_files,
+                global_ref.clone(),
+                name,
+                mangled_name,
+            ) {
+                Ok(mut context) => {
+                    loop {
+                        let to_instantiate = context.typecheck_step();
+                        if to_instantiate.is_empty() {
+                            break;
                         }
-                        finish_instantiation(context)
+                        for (sm_id, sm_ref) in to_instantiate.submodules {
+                            let instance = slf.instantiate(globals, linker_files, sm_ref);
+                            context.apply_instantiated_submodule(sm_id, instance);
+                        }
+                        for (field_path, struct_ref) in to_instantiate.structs {
+                            let instance =
+                                slf.instantiate_struct(globals, linker_files, struct_ref);
+                            context.apply_instantiated_struct(field_path, instance);
+                        }
                     }
-                    Err(early_exit) => early_exit,
+                    let typed = context.finish();
+                    typed.instantiate_structs_in_wire_types(slf, linker_files);
+                    finish_instantiation(typed)
                 }
-            });
+                Err(early_exit) => early_exit,
+            }
+        })
+    }
 
-            let md_file = globals.modules[global_ref.id].link_info.name_span.file;
-            if !linker_files[md_file].is_tops {
-                if result.errors.did_error {
-                    error!("Failed to instantiate {}", result.name);
-                } else {
-                    info!("Instantiated {}", result.name);
+    /// Computes the fields of a struct for the given template arguments.
+    ///
+    /// A struct is a global with parameters just like a module: To find its fields we execute its body, and take the types of its field declarations.
+    /// As opposed to modules executing is all that's needed. Struct fields must have fully specified types, so there is nothing to typecheck or infer.
+    ///
+    /// Requires all template arguments of `object_id` to be known and valid.
+    pub fn instantiate_struct(
+        &mut self,
+        globals: &LinkerGlobals,
+        linker_files: &LinkerFiles,
+        object_id: ConcreteGlobalReference<TypeUUID>,
+    ) -> Result<Rc<InstantiatedStruct>, InstantiateError> {
+        assert!(object_id.find_invalid_template_args().is_empty());
+        self.instantiate_cached(globals, linker_files, object_id, |slf, global_ref, name| {
+            let struct_typ = &globals.types[global_ref.id];
+            let link_info = &struct_typ.link_info;
+            let is_extern = match link_info.is_extern {
+                IsExtern::Normal => false,
+                // The type is provided externally, under the name of the struct itself
+                IsExtern::Extern => true,
+                IsExtern::Builtin => unreachable!("Builtin types are not structs"),
+            };
+            let mangled_name = if is_extern {
+                link_info.name.clone()
+            } else {
+                slf.mangle_name(&name)
+            };
+
+            let (errors, fields) = slf.instantiate_struct_fields(
+                globals,
+                linker_files,
+                struct_typ,
+                &global_ref,
+                &name,
+                is_extern,
+            );
+            InstantiatedStruct {
+                global_ref,
+                name,
+                mangled_name,
+                is_extern,
+                errors,
+                fields,
+            }
+        })
+    }
+
+    /// The fields are empty if there were errors
+    fn instantiate_struct_fields(
+        &mut self,
+        globals: &LinkerGlobals,
+        linker_files: &LinkerFiles,
+        struct_typ: &StructType,
+        global_ref: &ConcreteGlobalReference<TypeUUID>,
+        name: &str,
+        is_extern: bool,
+    ) -> (
+        ErrorStore,
+        FlatAlloc<InstantiatedField, StructFieldIDMarker>,
+    ) {
+        let link_info = &struct_typ.link_info;
+        if let Some(errors) = abstract_errors_gate(link_info, globals, linker_files, name) {
+            return (errors, FlatAlloc::new());
+        }
+
+        debug!("Executing {name}");
+        let exec = execute::execute(
+            link_info,
+            globals,
+            linker_files,
+            self,
+            &global_ref.template_args,
+        );
+
+        let errors = ErrorCollector::new_empty(link_info.span, linker_files);
+        if let Err(err) = exec.execution_status {
+            assert!(err.level == ErrorLevel::Error);
+            errors.push_diagnostic(err);
+            return (errors.into_storage(), FlatAlloc::new());
+        }
+        assert!(exec.submodules.is_empty());
+
+        let mut field_names = UniqueNames::new();
+        let mut fields = FlatAlloc::new();
+        for (_, field) in &struct_typ.fields {
+            let_unwrap!(
+                SubModuleOrWire::Wire(field_wire),
+                &exec.generation_state[field.declaration_instruction]
+            );
+            let typ = &exec.wires[*field_wire].typ;
+            if !typ.is_valid() {
+                errors.error(
+                    field.decl_span,
+                    format!(
+                        "The type of field '{}' is not fully specified: '{}'. The fields of a struct must have a fully specified type.",
+                        field.name,
+                        typ.display(globals)
+                    ),
+                );
+                continue;
+            }
+            match self.instantiate_structs_in_type(globals, linker_files, typ) {
+                Ok(()) => {}
+                Err(InstantiateError::ErrorInModule) => {
+                    // The struct this field contains reports its own errors
+                    errors.set_did_error();
+                    continue;
+                }
+                Err(InstantiateError::RecursionLimitExceeded { message }) => {
+                    errors.error(field.decl_span, message);
+                    continue;
                 }
             }
+            let sv_name = if is_extern {
+                field.name.clone()
+            } else {
+                field_names.get_unique_name(&field.name)
+            };
+            fields.alloc(InstantiatedField {
+                name: field.name.clone(),
+                sv_name,
+                typ: typ.clone(),
+            });
+        }
 
-            self.stack.pop(); // should pop the global_ref we pushed to earlier
-            let result = Rc::new(result);
-            let_unwrap!(
-                Some(InstantiatorCacheElem::InProgress),
-                self.cache
-                    .insert(global_ref, InstantiatorCacheElem::Done(result.clone()))
-            );
-            result
-        };
-
-        if !instance.errors.did_error {
-            Ok(instance)
+        if errors.did_error() {
+            (errors.into_storage(), FlatAlloc::new())
         } else {
-            Err(InstantiateError::ErrorInModule)
+            (errors.into_storage(), fields)
+        }
+    }
+
+    /// Sets [crate::typing::concrete_type::StructInstanceCache] for all structs in `typ` that don't have it yet.
+    ///
+    /// Requires `typ` to be fully known and valid.
+    pub fn instantiate_structs_in_type(
+        &mut self,
+        globals: &LinkerGlobals,
+        linker_files: &LinkerFiles,
+        typ: &ConcreteType,
+    ) -> Result<(), InstantiateError> {
+        match typ {
+            ConcreteType::Named {
+                global_ref,
+                instance,
+            } => {
+                let is_builtin =
+                    globals.types[global_ref.id].link_info.is_extern == IsExtern::Builtin;
+                if !is_builtin && instance.get().is_none() {
+                    instance.set(self.instantiate_struct(
+                        globals,
+                        linker_files,
+                        global_ref.clone(),
+                    )?);
+                }
+                Ok(())
+            }
+            ConcreteType::Array(arr_box) => {
+                self.instantiate_structs_in_type(globals, linker_files, &arr_box.0)
+            }
         }
     }
 
@@ -239,11 +496,51 @@ impl Instantiator {
             .map(|v| (v.0, v.1.unwrap()))
     }
 
+    // Also passes over invalid instances. Instance validity should not be assumed!
+    pub fn iter_structs(&self) -> impl Iterator<Item = &Rc<InstantiatedStruct>> {
+        self.struct_cache.values().map(|v| v.unwrap())
+    }
+
     pub fn get(&self, global_ref: &ConcreteGlobalReference<ModuleUUID>) -> &Rc<InstantiatedModule> {
         match self.cache.get(global_ref) {
             Some(InstantiatorCacheElem::Done(inst)) => inst,
             Some(InstantiatorCacheElem::InProgress) => panic!("Instantiation still in progress?"),
             None => panic!("Global ref was never attempted to be instantiated?"),
+        }
+    }
+}
+
+impl ModuleTypingContext<'_> {
+    /// Instantiates all structs in the types of wires that concrete typechecking didn't need the fields of.
+    ///
+    /// After this, all stages can assume that [crate::typing::concrete_type::StructInstanceCache] is set for all structs in valid types.
+    fn instantiate_structs_in_wire_types(
+        &self,
+        instantiator: &mut Instantiator,
+        linker_files: &LinkerFiles,
+    ) {
+        let mut instantiate_structs_in = |typ: &ConcreteType, span: Span| {
+            if !typ.is_valid() {
+                assert!(self.errors.did_error());
+                return;
+            }
+            match instantiator.instantiate_structs_in_type(self.globals, linker_files, typ) {
+                Ok(()) => {}
+                // As with submodules, the struct reports its own errors
+                Err(InstantiateError::ErrorInModule) => self.errors.set_did_error(),
+                Err(InstantiateError::RecursionLimitExceeded { message }) => {
+                    self.errors.error(span, message);
+                }
+            }
+        };
+        // Builtin modules use their type arguments directly
+        for (_, arg) in &self.global_ref.template_args {
+            if let TemplateKind::Type(arg_typ) = arg {
+                instantiate_structs_in(arg_typ, self.link_info.name_span);
+            }
+        }
+        for (_, w) in &self.wires {
+            instantiate_structs_in(&w.typ, w.get_span(self.link_info));
         }
     }
 }
@@ -286,39 +583,23 @@ impl Executed {
     }
 }
 
-#[allow(clippy::result_large_err)]
-fn start_instantiation<'l>(
-    linker_globals: &'l LinkerGlobals,
-    linker_files: &'l LinkerFiles,
-    global_ref: Rc<ConcreteGlobalReference<ModuleUUID>>,
-    name: String,
-    mangled_name: String,
-) -> Result<ModuleTypingSuperContext<'l>, InstantiatedModule> {
-    let md = &linker_globals.modules[global_ref.id];
-
-    // Don't instantiate modules that already errored. Otherwise instantiator may crash
-    if md.link_info.errors.did_error {
-        let errors = ErrorCollector::new_empty(md.link_info.span, linker_files);
+/// Globals that already errored are not instantiated, nor are those that use such a global. Otherwise the instantiator may crash.
+///
+/// Returns the errors to give the instance that is not instantiated.
+fn abstract_errors_gate(
+    link_info: &LinkInfo,
+    linker_globals: &LinkerGlobals,
+    linker_files: &LinkerFiles,
+    name: &str,
+) -> Option<ErrorStore> {
+    if link_info.errors.did_error {
+        let errors = ErrorCollector::new_empty(link_info.span, linker_files);
         errors.set_did_error();
         let msg = format!("Not Instantiating {name} due to abstract typing errors");
-        errors.warn(md.link_info.name_span, msg);
-        return Err(InstantiatedModule {
-            global_ref,
-            mangled_name,
-            name,
-            errors: errors.into_storage(),
-            clocks: Default::default(),
-            interface_ports: Default::default(),
-            wires: Default::default(),
-            submodules: Default::default(),
-            generation_state: md
-                .link_info
-                .instructions
-                .map(|_| SubModuleOrWire::Unassigned),
-        });
+        errors.warn(link_info.name_span, msg);
+        return Some(errors.into_storage());
     }
-    let submodules_with_abs_type_errors: HashSet<_> = md
-        .link_info
+    let submodules_with_abs_type_errors: HashSet<_> = link_info
         .resolved_globals
         .referenced_globals
         .iter()
@@ -333,20 +614,36 @@ fn start_instantiation<'l>(
         .collect();
 
     if !submodules_with_abs_type_errors.is_empty() {
-        let errors = ErrorCollector::new_empty(md.link_info.span, linker_files);
+        let errors = ErrorCollector::new_empty(link_info.span, linker_files);
         errors.set_did_error();
         let mut msg =
             format!("Not Instantiating {name} due to abstract typing errors of submodules:\n");
         for s in submodules_with_abs_type_errors {
             writeln!(msg, "- {s}").unwrap();
         }
-        errors.warn(md.link_info.name_span, msg);
+        errors.warn(link_info.name_span, msg);
+        return Some(errors.into_storage());
+    }
+    None
+}
 
+#[allow(clippy::result_large_err)]
+fn start_instantiation<'l>(
+    instantiator: &mut Instantiator,
+    linker_globals: &'l LinkerGlobals,
+    linker_files: &'l LinkerFiles,
+    global_ref: Rc<ConcreteGlobalReference<ModuleUUID>>,
+    name: String,
+    mangled_name: String,
+) -> Result<ModuleTypingSuperContext<'l>, InstantiatedModule> {
+    let md = &linker_globals.modules[global_ref.id];
+
+    if let Some(errors) = abstract_errors_gate(&md.link_info, linker_globals, linker_files, &name) {
         return Err(InstantiatedModule {
             global_ref,
             mangled_name,
             name,
-            errors: errors.into_storage(),
+            errors,
             clocks: Default::default(),
             interface_ports: Default::default(),
             wires: Default::default(),
@@ -359,7 +656,13 @@ fn start_instantiation<'l>(
     }
 
     debug!("Executing {name}");
-    let exec = execute::execute(&md.link_info, linker_globals, &global_ref.template_args);
+    let exec = execute::execute(
+        &md.link_info,
+        linker_globals,
+        linker_files,
+        instantiator,
+        &global_ref.template_args,
+    );
 
     let typed = exec.into_module_typing_context(
         linker_globals,
@@ -383,8 +686,7 @@ fn start_instantiation<'l>(
     debug!("Concrete Typechecking {name}");
     Ok(ModuleTypingSuperContext::start_typechecking(typed))
 }
-fn finish_instantiation(context: ModuleTypingSuperContext) -> InstantiatedModule {
-    let mut typed = context.finish();
+fn finish_instantiation(mut typed: ModuleTypingContext) -> InstantiatedModule {
     let name = &typed.name;
 
     if crate::debug::is_enabled("print-concrete") {

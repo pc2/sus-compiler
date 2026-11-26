@@ -195,7 +195,7 @@ In this example, we create a memory block with a read port and a write port. Thi
 - [x] Array Slices
 - [x] Ranged Integers
 - [x] Signed / Unsigned Integer math
-- [ ] Structs
+- [x] Structs (basic: fields, parameters, `extern struct`)
 - [x] Conditional Bindings
 - [x] Generative variables and assignments
 - [x] Generative Conditions
@@ -272,7 +272,7 @@ In this example, we create a memory block with a read port and a write port. Thi
 - [x] Basic code completion
 - [x] Port code completion
 - [x] Parameter name code completion
-- [ ] Struct field code completion
+- [x] Struct field code completion
 - [ ] Per-Line Resource Utilization Reporting
 
 ### Code Generation

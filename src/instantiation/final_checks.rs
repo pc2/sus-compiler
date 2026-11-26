@@ -4,7 +4,7 @@
 //!
 //! Only if these pass, we run the lints that rely on the module being valid.
 
-use std::{borrow::Cow, ops::Range};
+use std::borrow::Cow;
 
 use ibig::IBig;
 
@@ -33,6 +33,10 @@ fn make_output_typ<'c>(typ: &'c ConcreteType, path: &[RealWirePathElem]) -> Cow<
         RealWirePathElem::Index { .. } | RealWirePathElem::ConstIndex { .. } => {
             let (content, _) = typ.unwrap_array();
             make_output_typ(content, rest_of_path)
+        }
+        RealWirePathElem::Field { field, .. } => {
+            let field_typ = &typ.unwrap_struct_instance().fields[*field].typ;
+            make_output_typ(field_typ, rest_of_path)
         }
         RealWirePathElem::PartSelect { width, .. } => {
             let (content, _) = typ.unwrap_array();
@@ -127,6 +131,9 @@ impl<'l> ModuleTypingContext<'l> {
 
                     let span = span.inner_span();
                     self.boundscheck_idx(idx, arr_sz, span);
+                }
+                RealWirePathElem::Field { field, .. } => {
+                    typ = &typ.unwrap_struct_instance().fields[*field].typ;
                 }
                 RealWirePathElem::Slice { span, bounds, .. } => {
                     let idx_bounds = bounds.unwrap_valid();
@@ -296,7 +303,6 @@ impl<'l> ModuleTypingContext<'l> {
             IsExtern::Normal => {}
             IsExtern::Extern | IsExtern::Builtin => return, // Early exit, since the implementations of such modules are provided externally.
         }
-        use std::fmt::Write as _;
         for (_, w) in &self.wires {
             let RealWireDataSource::Multiplexer { sources, .. } = &w.source else {
                 continue;
@@ -309,20 +315,10 @@ impl<'l> ModuleTypingContext<'l> {
             }
 
             if let Some(unused_path) = slots_are_written_to.find_unused_path(&w.typ) {
-                let mut wire_name = w.name.clone();
-                for e in unused_path {
-                    if e.len() == 1 {
-                        let idx = e.start;
-                        write!(wire_name, "[{idx}]").unwrap();
-                    } else {
-                        assert!(!e.is_empty());
-                        let Range { start, end } = e;
-                        write!(wire_name, "[{start}:{end}]").unwrap();
-                    }
-                }
+                let wire_name = &w.name;
                 self.errors.warn(
                     w.get_span(self.link_info),
-                    format!("{wire_name} is never written to."),
+                    format!("{wire_name}{unused_path} is never written to."),
                 );
             } else {
                 self.lint_wire_is_effectively_const(w, sources, slots_are_written_to);

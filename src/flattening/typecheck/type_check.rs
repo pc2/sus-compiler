@@ -158,7 +158,7 @@ impl<'l> TypeCheckingContext<'l> {
                     name_span,
                     refers_to,
                 } => {
-                    // Once we do struct fields this will need to become a delayed_constraint, but not today.
+                    // No delayed constraint needed: Wire reference roots get their type from a written type, so the type we're walking is always known here
                     walking_typ = self.walk_field_access(walking_typ, name, name_span, refers_to);
                 }
                 WireReferencePathElement::ArrayAccess { idx, bracket_span } => {
@@ -202,7 +202,6 @@ impl<'l> TypeCheckingContext<'l> {
     ) -> AbstractRankedType {
         let Ok(Some(inner)) = self.unifier.try_resolve(&mut walking_typ.inner) else {
             // Was already UNKNOWN, don't report more errors
-            // Could be that it was an UNKNOWN that we could resolve with delayed constraints. Not necessary now, but will be for TODO STRUCTS
             return AbstractRankedType::UNKNOWN;
         };
         match inner.deref() {
@@ -220,8 +219,51 @@ impl<'l> TypeCheckingContext<'l> {
                 AbstractRankedType::UNKNOWN
             }
             AbstractInnerType::Named(_) => {
-                self.errors.todo(*name_span, "Structs");
-                AbstractRankedType::UNKNOWN // todo!("Structs")
+                // Convert to 'l
+                let inner: &'l UniCell<AbstractInnerType> = self
+                    .typ_alloc
+                    .alloc(UniCell::new(inner.into_owned(&self.unifier)));
+                let_unwrap!(AbstractInnerType::Named(typ_ref), inner.unwrap());
+                let typ = self.globals.get_type(typ_ref.id);
+
+                let is_single_struct = matches!(
+                    self.unifier.try_resolve(&mut walking_typ.rank),
+                    Ok(Some(rank)) if matches!(rank.deref(), PeanoType::Zero)
+                );
+                if !is_single_struct {
+                    self.errors.error(
+                        *name_span,
+                        format!("Arrays must be indexed down to a single struct before accessing the field '{field_name}'"),
+                    );
+                    return AbstractRankedType::UNKNOWN;
+                }
+
+                let field = typ.fields.find(|_, field| field.name == field_name);
+
+                refers_to
+                    .set(PathElemRefersTo::StructField(typ_ref.id, field))
+                    .unwrap();
+
+                let Some(field_id) = field else {
+                    let typ_name = &typ.link_info.name;
+                    let field_names = display_join(", ", typ.fields.iter(), |f, (_, v)| {
+                        write!(f, "'{}'", v.name)
+                    });
+                    self.errors
+                        .error(
+                            *name_span,
+                            format!("No such field '{field_name}' on {typ_name}. Available fields are {field_names}"),
+                        )
+                        .info_obj(&typ.link_info);
+                    return AbstractRankedType::UNKNOWN;
+                };
+
+                RemoteDeclaration::new(
+                    &typ.link_info,
+                    typ.fields[field_id].declaration_instruction,
+                    Some(&typ_ref.template_arg_types),
+                )
+                .get_local_type(self)
             }
             // TODO "subinterfaces"
             AbstractInnerType::SubModule(_) => {
@@ -556,6 +598,10 @@ impl<'l> TypeCheckingContext<'l> {
                 Some(PathElemRefersTo::Field(_, Some(field))) => Some(*field),
                 // Already reported by typecheck_wire_reference
                 Some(PathElemRefersTo::Field(_, None)) | None => None,
+                Some(PathElemRefersTo::StructField(_, _)) => {
+                    not_an_interface();
+                    None
+                }
             },
             _ => {
                 not_an_interface();

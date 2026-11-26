@@ -45,7 +45,13 @@ impl ConcreteType {
         self.display(globals)
     }
     pub fn get_value_args<const N: usize>(&self, expected: TypeUUID) -> [&UniCell<Value>; N] {
-        let_unwrap!(ConcreteType::Named(typ), &self);
+        let_unwrap!(
+            ConcreteType::Named {
+                global_ref: typ,
+                ..
+            },
+            &self
+        );
         assert_eq!(typ.id, expected);
         typ.template_args
             .cast_to_array::<N>()
@@ -54,7 +60,10 @@ impl ConcreteType {
     }
     pub fn clone_prototype(&self) -> Self {
         match self {
-            ConcreteType::Named(named) => ConcreteType::Named(named.clone_prototype()),
+            // A prototype has unknown parameters, so the cached instance does not carry over
+            ConcreteType::Named { global_ref, .. } => {
+                ConcreteType::new_named(global_ref.clone_prototype())
+            }
             ConcreteType::Array(arr_box) => {
                 let (content, sz) = arr_box.deref();
                 ConcreteType::Array(Box::new((content.clone_prototype(), sz.clone_prototype())))
@@ -270,7 +279,7 @@ impl Value {
                     }
                     Ok(())
                 })?;
-                ConcreteType::Named(ConcreteGlobalReference {
+                ConcreteType::new_named(ConcreteGlobalReference {
                     id: get_builtin_type!("bool"),
                     template_args: FlatAlloc::new(),
                 })
@@ -297,7 +306,7 @@ impl Value {
                     }
                     Ok(())
                 })?;
-                ConcreteType::Named(ConcreteGlobalReference {
+                ConcreteType::new_named(ConcreteGlobalReference {
                     id: get_builtin_type!("float"),
                     template_args: FlatAlloc::new(),
                 })
@@ -321,7 +330,7 @@ impl Value {
                     }
                     Ok(())
                 })?;
-                ConcreteType::Named(ConcreteGlobalReference {
+                ConcreteType::new_named(ConcreteGlobalReference {
                     id: get_builtin_type!("double"),
                     template_args: FlatAlloc::new(),
                 })
@@ -345,7 +354,7 @@ impl Value {
                     }
                     Ok(())
                 })?;
-                ConcreteType::Named(ConcreteGlobalReference {
+                ConcreteType::new_named(ConcreteGlobalReference {
                     id: get_builtin_type!("string"),
                     template_args: FlatAlloc::new(),
                 })
@@ -395,13 +404,13 @@ impl Value {
                             TemplateKind::Value(Value::UNKNOWN),
                         ]
                     });
-                ConcreteType::Named(ConcreteGlobalReference {
+                ConcreteType::new_named(ConcreteGlobalReference {
                     id: get_builtin_type!("int"),
                     template_args,
                 })
             }
             AbstractInnerType::Named(AbstractGlobalReference { .. }) => {
-                return Err("TODO: Structs".to_string()); // todo!("Structs")
+                unreachable!("There are no compile-time values of struct type")
             }
             AbstractInnerType::SubModule(_) => {
                 unreachable!(
@@ -535,7 +544,7 @@ impl Display for TensorDim {
 impl<'s> SubstituteRecurse<'s, ConcreteType> for ValueUnifier<'s> {
     fn fully_substitute_recurse(&self, v: &ConcreteType) -> bool {
         match v {
-            ConcreteType::Named(global_ref) => {
+            ConcreteType::Named { global_ref, .. } => {
                 self.fully_substitute_recurse(&global_ref.template_args)
             }
             ConcreteType::Array(arr) => {
@@ -547,7 +556,9 @@ impl<'s> SubstituteRecurse<'s, ConcreteType> for ValueUnifier<'s> {
 
     fn resolve_recurse(&self, v: &'s ConcreteType) -> Result<(), ResolveError<'s>> {
         match v {
-            ConcreteType::Named(global_ref) => self.resolve_recurse(&global_ref.template_args),
+            ConcreteType::Named { global_ref, .. } => {
+                self.resolve_recurse(&global_ref.template_args)
+            }
             ConcreteType::Array(arr) => {
                 let (content, sz) = arr.deref();
                 self.resolve_recurse(content)?;

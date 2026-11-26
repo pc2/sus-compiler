@@ -612,6 +612,10 @@ impl Linker {
             let file_id = self.modules[inst.global_ref.id].link_info.span.file;
             all_errs[file_id].append(&inst.errors);
         }
+        for inst in self.instantiator.iter_structs() {
+            let file_id = self.types[inst.global_ref.id].link_info.span.file;
+            all_errs[file_id].append(&inst.errors);
+        }
 
         // Remove the redundant warnings from the --top file.
         for (top_file_id, file) in &self.files {

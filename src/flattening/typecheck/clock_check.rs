@@ -295,7 +295,10 @@ impl<'l> TypeCheckingContext<'l> {
                                     ));
                                 }
                             }
-                            Some(PathElemRefersTo::Field(_, None)) | None => {}
+                            // A struct field of a port is in the same domain as the port
+                            Some(PathElemRefersTo::StructField(_, _))
+                            | Some(PathElemRefersTo::Field(_, None))
+                            | None => {}
                         };
                     }
                 }

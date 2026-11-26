@@ -33,6 +33,8 @@ pub fn perform_lints(pass: &mut LinkerPass, errors: &ErrorCollector, linker_file
     ctx.one_output_binding_per_callee();
     ctx.splits_are_used_correctly();
     ctx.disallow_generative_latency_annotation();
+    ctx.struct_bodies_only_declare_fields();
+    ctx.no_compiletime_structs();
 }
 
 struct LintContext<'l> {
@@ -131,7 +133,9 @@ impl LintContext<'_> {
                                     None => {}
                                 }
                             }
-                            Some(PathElemRefersTo::Field(_, None)) | None => {}
+                            Some(PathElemRefersTo::StructField(_, _))
+                            | Some(PathElemRefersTo::Field(_, None))
+                            | None => {}
                         }
                     }
                 }
@@ -640,6 +644,147 @@ impl LintContext<'_> {
                 Entry::Vacant(vacant_entry) => {
                     vacant_entry.insert((span, kind));
                 }
+            }
+        }
+    }
+
+    /// A user-defined struct, as opposed to a builtin type like `int` or `bool`
+    fn is_user_struct(&self, typ: &AbstractRankedType) -> bool {
+        match typ.inner.get() {
+            Some(AbstractInnerType::Named(global_ref)) => {
+                self.globals.get_type(global_ref.id).link_info.is_extern != IsExtern::Builtin
+            }
+            _ => false,
+        }
+    }
+
+    /// The non-generative declarations in a struct's body are its fields. Everything else in there must be generative code.
+    ///
+    /// Fields are not optional, so they must be declared at the top level of the struct, not within `if` or `for`.
+    fn struct_bodies_only_declare_fields(&self) {
+        let GlobalObj::Type(typ) = self.working_on else {
+            return;
+        };
+        if typ.link_info.is_extern == IsExtern::Extern {
+            for (_id, arg) in &typ.link_info.parameters {
+                self.errors.error(
+                    arg.name_span,
+                    "'extern' structs may not have template parameters",
+                );
+            }
+        }
+
+        let instructions = &typ.link_info.instructions;
+        let is_within_generative_block = |id: FlatID| {
+            instructions.iter().any(|(_, instr)| match instr {
+                Instruction::IfStatement(stm) => {
+                    stm.then_block.contains(id) || stm.else_block.contains(id)
+                }
+                Instruction::ForStatement(stm) => stm.loop_body.contains(id),
+                _ => false,
+            })
+        };
+        for (instr_id, instr) in instructions {
+            match instr {
+                Instruction::Declaration(decl) => {
+                    let DeclarationKind::StructField(_) = decl.decl_kind else {
+                        continue;
+                    };
+                    if is_within_generative_block(instr_id) {
+                        self.errors.error(
+                            decl.decl_span,
+                            "Struct fields cannot be declared within 'if' or 'for'. Optional fields are not supported",
+                        );
+                    }
+                    if let Some(latency_specifier) = decl.latency_specifier {
+                        self.errors.error(
+                            instructions[latency_specifier].get_span(),
+                            "Struct fields cannot have a latency specifier. All fields of a struct have the same latency",
+                        );
+                    }
+                }
+                Instruction::SubModule(sm) => {
+                    self.errors
+                        .error(sm.name_span, "Structs cannot contain submodules");
+                }
+                Instruction::Action(action) => {
+                    self.errors.error(
+                        action.interface_kw_span,
+                        format!("Structs cannot contain a '{}'", action.action_kind),
+                    );
+                }
+                Instruction::IfStatement(stm) => {
+                    if !stm.is_generative {
+                        self.errors.error(
+                            stm.if_keyword_span,
+                            "Structs cannot contain 'when'. Only generative code is allowed in a struct",
+                        );
+                    }
+                }
+                Instruction::Expression(expr) => {
+                    let ExpressionOutput::MultiWrite(writes) = &expr.output else {
+                        continue;
+                    };
+                    for wr in writes {
+                        let WireReferenceRoot::LocalDecl(decl_id) = wr.to.root else {
+                            continue;
+                        };
+                        let decl = instructions[decl_id].unwrap_declaration();
+                        if let DeclarationKind::StructField(_) = decl.decl_kind {
+                            self.errors
+                                .error(
+                                    wr.to_span,
+                                    "Struct fields cannot be assigned within the struct. A struct only declares its fields",
+                                )
+                                .info_obj(decl);
+                        }
+                    }
+                }
+                Instruction::ForStatement(_) => {}
+            }
+        }
+    }
+
+    /// There is no compile-time [crate::value::Value] for structs (yet)
+    fn no_compiletime_structs(&self) {
+        for (_, instr) in &self.working_on.get_link_info().instructions {
+            match instr {
+                Instruction::Declaration(decl) => {
+                    if decl.decl_kind.is_generative() && self.is_user_struct(&decl.typ) {
+                        self.errors.error(
+                            decl.decl_span,
+                            "Structs cannot be used in generative code (yet). Only non-generative wires can be structs",
+                        );
+                    }
+                }
+                Instruction::Expression(expr) => {
+                    let ExpressionOutput::MultiWrite(writes) = &expr.output else {
+                        continue;
+                    };
+                    for wr in writes {
+                        let WriteModifiers::Initial { initial_kw_span } = wr.write_modifiers else {
+                            continue;
+                        };
+                        let passes_through_struct =
+                            wr.to.path.iter().any(|p| {
+                                matches!(
+                                    p,
+                                    WireReferencePathElement::FieldAccess { refers_to, .. }
+                                    if matches!(refers_to.get(), Some(PathElemRefersTo::StructField(_, _)))
+                                )
+                            });
+                        if passes_through_struct || self.is_user_struct(&wr.to.output_typ) {
+                            self.errors.error(
+                                initial_kw_span,
+                                "Structs cannot have an initial value (yet)",
+                            );
+                        }
+                    }
+                }
+                Instruction::SubModule(_)
+                | Instruction::Action(_)
+                | Instruction::IfStatement(_)
+                | Instruction::ForStatement(_) => {}
             }
         }
     }

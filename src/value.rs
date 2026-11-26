@@ -507,7 +507,7 @@ pub fn compute_binary_op(left: &Value, op: BinaryOperator, right: &Value) -> Res
 impl ConcreteType {
     pub fn get_initial_val(&self) -> Value {
         match self {
-            ConcreteType::Named(_name) => Value::Unset,
+            ConcreteType::Named { .. } => Value::Unset,
             ConcreteType::Array(arr) => {
                 let (arr_typ, arr_size) = arr.deref();
                 let content_typ = arr_typ.get_initial_val();

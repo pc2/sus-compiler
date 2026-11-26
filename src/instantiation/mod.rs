@@ -61,6 +61,31 @@ impl PartialBound {
     }
 }
 
+#[derive(Debug)]
+pub struct InstantiatedField {
+    pub name: String,
+    /// The name of this field in the generated code. Differs from [Self::name] if that is a SystemVerilog keyword
+    pub sv_name: String,
+    /// Fully known. Any structs within have their [crate::typing::concrete_type::StructInstanceCache] set
+    pub typ: ConcreteType,
+}
+
+/// A struct with concrete template arguments. As with [InstantiatedModule], these are created and cached by the [Instantiator].
+///
+/// See [Instantiator::instantiate_struct]
+#[derive(Debug)]
+pub struct InstantiatedStruct {
+    pub global_ref: Rc<ConcreteGlobalReference<TypeUUID>>,
+    /// The name as the user would write it: `MyStruct #(N: 5)`
+    pub name: String,
+    /// The name of the SystemVerilog type. For `extern` structs this is the name of the struct itself, as the type is provided externally.
+    pub mangled_name: String,
+    pub is_extern: bool,
+    pub errors: ErrorStore,
+    /// Empty if [Self::errors] contains errors
+    pub fields: FlatAlloc<InstantiatedField, StructFieldIDMarker>,
+}
+
 /// See [MultiplexerSource]
 ///
 /// This is the post-instantiation equivalent of [crate::flattening::WireReferencePathElement]
@@ -83,6 +108,11 @@ pub enum RealWirePathElem {
     Slice {
         span: BracketSpan,
         bounds: PartialBound,
+    },
+    /// Selects a field of a struct
+    Field {
+        span: Span,
+        field: StructFieldID,
     },
 }
 
@@ -392,7 +422,9 @@ impl ForEachContainedWire for RealWirePathElem {
             RealWirePathElem::PartSelect { from_wire, .. } => {
                 f(*from_wire);
             }
-            RealWirePathElem::Slice { .. } | RealWirePathElem::ConstIndex { .. } => {}
+            RealWirePathElem::Slice { .. }
+            | RealWirePathElem::ConstIndex { .. }
+            | RealWirePathElem::Field { .. } => {}
         }
     }
 }

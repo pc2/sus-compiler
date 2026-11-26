@@ -361,6 +361,23 @@ pub fn hover(info: LocationInfo, linker: &Linker) -> Vec<MarkedString> {
                 }
             }
             Some(PathElemRefersTo::Field(_in_module_id, None)) => {}
+            Some(PathElemRefersTo::StructField(_, None)) => {}
+            Some(PathElemRefersTo::StructField(typ_id, Some(field_id))) => {
+                let typ = &linker.types[*typ_id];
+                let field_decl = typ.link_info.instructions
+                    [typ.fields[*field_id].declaration_instruction]
+                    .unwrap_declaration();
+
+                hover.sus_code(
+                    typ.link_info
+                        .display_decl(
+                            None,
+                            field_decl,
+                            &linker.files[typ.link_info.span.file].file_text,
+                        )
+                        .to_string(),
+                );
+            }
             None => {}
         },
         LocationKind::UsedTemplateArg {

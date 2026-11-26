@@ -44,6 +44,8 @@ fn unify_rank<'inst>(
 }
 
 /// Walks a path `b == a[x][y][z:w]`, and returns `a[x][y][z:w]` and `b[]` (take one array from b). Also unifies this one array with w - z
+///
+/// Requires the instances of all structs that [RealWirePathElem::Field]s in `path` pass through to be set. See [FieldPathUse]
 pub fn co_walk_path<'inst>(
     mut a: &'inst ConcreteType,
     mut b: &'inst ConcreteType,
@@ -54,6 +56,9 @@ pub fn co_walk_path<'inst>(
         match p {
             RealWirePathElem::Index { .. } | RealWirePathElem::ConstIndex { .. } => {
                 a = &a.unwrap_array().0;
+            }
+            RealWirePathElem::Field { field, .. } => {
+                a = &a.unwrap_struct_instance().fields[*field].typ;
             }
             RealWirePathElem::PartSelect { width, .. } => {
                 a = &a.unwrap_array().0;
@@ -100,6 +105,11 @@ pub fn co_walk_path<'inst>(
     (a, b)
 }
 
+fn path_has_field(path: &[RealWirePathElem]) -> bool {
+    path.iter()
+        .any(|p| matches!(p, RealWirePathElem::Field { .. }))
+}
+
 /// Panics if `potentials.len() < 2`
 fn set_min_max_with_min_max<'inst>(
     unifier: &ValueUnifier<'inst>,
@@ -127,6 +137,32 @@ fn set_min_max_with_min_max<'inst>(
 pub struct MutableContext<'inst> {
     unifier: ValueUnifier<'inst>,
     all_submod_ids: Vec<SubModuleID>,
+    /// The paths through struct fields that haven't been typechecked yet. See [FieldPathUse]
+    pending_field_paths: Vec<FieldPathUse>,
+}
+
+/// A use of a path that contains [RealWirePathElem::Field]s.
+///
+/// The type of a struct's field can only be known once all parameters of the struct are known, and the struct has been instantiated.
+/// Like the instantiation of submodules, that is done by the caller of [ModuleTypingSuperContext::typecheck_step].
+/// So these paths are typechecked once their struct has been instantiated, instead of at the start of typechecking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldPathUse {
+    /// The path of the [RealWireDataSource::Select] of this wire
+    Select(WireID),
+    /// The [MultiplexerSource::to_path] of the n-th source of this [RealWireDataSource::Multiplexer] wire
+    Write(WireID, usize),
+}
+
+/// See [ModuleTypingSuperContext::typecheck_step]
+pub struct ToInstantiate {
+    pub submodules: Vec<(SubModuleID, ConcreteGlobalReference<ModuleUUID>)>,
+    pub structs: Vec<(FieldPathUse, ConcreteGlobalReference<TypeUUID>)>,
+}
+impl ToInstantiate {
+    pub fn is_empty(&self) -> bool {
+        self.submodules.is_empty() && self.structs.is_empty()
+    }
 }
 
 #[ouroboros::self_referencing]
@@ -144,6 +180,7 @@ impl<'l> ModuleTypingSuperContext<'l> {
             mutable_state_builder: move |ctx| MutableContext {
                 unifier: ValueUnifier::new(),
                 all_submod_ids: ctx.submodules.id_range().iter().collect(),
+                pending_field_paths: ctx.gather_field_paths(),
             },
         }
         .build();
@@ -165,17 +202,45 @@ impl<'l> ModuleTypingSuperContext<'l> {
         result
     }
 
-    /// Returns a list of submodules that should be instantiated before proceeding with typechecking
-    /// This does not need to be all the submodules in the module, as it could be that it doesn't know some parameters yet.
+    /// Returns the submodules and structs that should be instantiated before proceeding with typechecking
+    /// This does not need to be all the submodules and structs in the module, as it could be that it doesn't know some parameters yet.
     /// If empty, no more progress can be made and the caller may stop calling [Self::typecheck_step].
-    /// For every processed module this method returns the caller should call [Self::apply_instantiated_submodule]
-    pub fn typecheck_step(&mut self) -> Vec<(SubModuleID, ConcreteGlobalReference<ModuleUUID>)> {
+    /// For everything this method returns the caller should call [Self::apply_instantiated_submodule] or [Self::apply_instantiated_struct]
+    pub fn typecheck_step(&mut self) -> ToInstantiate {
         self.with_mut(|self_mut| {
-            self_mut.mutable_state.unifier.execute_ready_constraints();
-            self_mut.ctx.try_infer_submodule_params(
-                &self_mut.mutable_state.unifier,
-                &mut self_mut.mutable_state.all_submod_ids,
-            )
+            let state = self_mut.mutable_state;
+            loop {
+                state.unifier.execute_ready_constraints();
+                // Typechecking field paths may make more constraints ready
+                if !self_mut
+                    .ctx
+                    .typecheck_ready_field_paths(&state.unifier, &mut state.pending_field_paths)
+                {
+                    break;
+                }
+            }
+            ToInstantiate {
+                submodules: self_mut
+                    .ctx
+                    .try_infer_submodule_params(&state.unifier, &mut state.all_submod_ids),
+                structs: self_mut
+                    .ctx
+                    .find_structs_to_instantiate(&state.unifier, &state.pending_field_paths),
+            }
+        })
+    }
+
+    pub fn apply_instantiated_struct(
+        &mut self,
+        use_of_path: FieldPathUse,
+        instance: Result<Rc<InstantiatedStruct>, InstantiateError>,
+    ) {
+        self.with_mut(|slf| {
+            slf.ctx.apply_instantiated_struct(
+                use_of_path,
+                instance,
+                &mut slf.mutable_state.pending_field_paths,
+            );
         })
     }
 
@@ -208,6 +273,28 @@ impl<'l> ModuleTypingSuperContext<'l> {
 }
 
 impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
+    fn gather_field_paths(&self) -> Vec<FieldPathUse> {
+        let mut result = Vec::new();
+        for (wire_id, w) in &self.wires {
+            match &w.source {
+                RealWireDataSource::Select { path, .. } => {
+                    if path_has_field(path) {
+                        result.push(FieldPathUse::Select(wire_id));
+                    }
+                }
+                RealWireDataSource::Multiplexer { sources, .. } => {
+                    for (source_idx, s) in sources.iter().enumerate() {
+                        if path_has_field(&s.to_path) {
+                            result.push(FieldPathUse::Write(wire_id, source_idx));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        result
+    }
+
     fn add_wire_subtype_constraints(
         &'inst self,
         out: &'inst RealWire,
@@ -226,6 +313,8 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                 // Temporary vector because borrow checker doesn't like constructing the iter with unifier
                 let pairs: Vec<_> = sources
                     .iter()
+                    // Writes to struct fields are typechecked once their struct is instantiated. See [FieldPathUse]
+                    .filter(|s| !path_has_field(&s.to_path))
                     .map(|s| {
                         let source_wire = &self.wires[s.from];
                         co_walk_path(&out.typ, &source_wire.typ, &s.to_path, unifier)
@@ -283,12 +372,15 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                 self.typecheck_binop(unifier, span, *op, out_root, left_root, right_root);
             }
             RealWireDataSource::Select { root, path } => {
-                let root_wire = &self.wires[*root];
+                // Selects of struct fields are typechecked once their struct is instantiated. See [FieldPathUse]
+                if !path_has_field(path) {
+                    let root_wire = &self.wires[*root];
 
-                let (found, expected) = co_walk_path(&root_wire.typ, &out.typ, path, unifier);
+                    let (found, expected) = co_walk_path(&root_wire.typ, &out.typ, path, unifier);
 
-                // Checked in final_check
-                let _ = unifier.unify_concrete_all(found, expected);
+                    // Checked in final_check
+                    let _ = unifier.unify_concrete_all(found, expected);
+                }
             }
             RealWireDataSource::ConstructArray {
                 array_wires,
@@ -313,6 +405,142 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
             // type is already set when the wire was created
             RealWireDataSource::Constant { value: _ } => {}
         };
+    }
+
+    /// The root type and path of a [FieldPathUse]
+    fn field_path(
+        &'inst self,
+        use_of_path: FieldPathUse,
+    ) -> (&'inst ConcreteType, &'inst [RealWirePathElem]) {
+        match use_of_path {
+            FieldPathUse::Select(wire_id) => {
+                let_unwrap!(
+                    RealWireDataSource::Select { root, path },
+                    &self.wires[wire_id].source
+                );
+                (&self.wires[*root].typ, path)
+            }
+            FieldPathUse::Write(wire_id, source_idx) => {
+                let w = &self.wires[wire_id];
+                let_unwrap!(RealWireDataSource::Multiplexer { sources, .. }, &w.source);
+                (&w.typ, &sources[source_idx].to_path)
+            }
+        }
+    }
+    fn field_path_span(&self, use_of_path: FieldPathUse) -> Span {
+        match use_of_path {
+            FieldPathUse::Select(wire_id) => self.wires[wire_id].get_span(self.link_info),
+            FieldPathUse::Write(wire_id, source_idx) => {
+                let_unwrap!(
+                    RealWireDataSource::Multiplexer { sources, .. },
+                    &self.wires[wire_id].source
+                );
+                sources[source_idx].write_span
+            }
+        }
+    }
+
+    /// The struct that the first [RealWirePathElem::Field] of the path accesses a field of.
+    ///
+    /// This is the only struct of the path that may not be instantiated yet: the fields of an [InstantiatedStruct] are fully instantiated themselves
+    fn first_struct_of_field_path(&'inst self, use_of_path: FieldPathUse) -> &'inst ConcreteType {
+        let (mut typ, path) = self.field_path(use_of_path);
+        for p in path {
+            match p {
+                RealWirePathElem::Field { .. } => return typ,
+                RealWirePathElem::Index { .. }
+                | RealWirePathElem::ConstIndex { .. }
+                | RealWirePathElem::PartSelect { .. }
+                | RealWirePathElem::Slice { .. } => {
+                    typ = &typ.unwrap_array().0;
+                }
+            }
+        }
+        unreachable!("Not a field path")
+    }
+
+    /// Typechecks all [FieldPathUse]s whose structs have been instantiated, and removes them from `pending`. Returns true if there were any
+    fn typecheck_ready_field_paths(
+        &'inst self,
+        unifier: &ValueUnifier<'inst>,
+        pending: &mut Vec<FieldPathUse>,
+    ) -> bool {
+        let num_pending_before = pending.len();
+        pending.retain(|use_of_path| {
+            let struct_instance = self
+                .first_struct_of_field_path(*use_of_path)
+                .unwrap_struct_instance_cache();
+            if struct_instance.get().is_none() {
+                return true;
+            }
+            let (root_typ, path) = self.field_path(*use_of_path);
+            match *use_of_path {
+                FieldPathUse::Select(wire_id) => {
+                    let (found, expected) =
+                        co_walk_path(root_typ, &self.wires[wire_id].typ, path, unifier);
+                    // Checked in final_check
+                    let _ = unifier.unify_concrete_all(found, expected);
+                }
+                FieldPathUse::Write(wire_id, source_idx) => {
+                    let_unwrap!(
+                        RealWireDataSource::Multiplexer { sources, .. },
+                        &self.wires[wire_id].source
+                    );
+                    let source_wire = &self.wires[sources[source_idx].from];
+                    let (target, source) = co_walk_path(root_typ, &source_wire.typ, path, unifier);
+                    // The type of a field is fully known, so it is never inferred from what is written to it.
+                    // The subtype check is done by final_checks
+                    let _ = unifier.unify_concrete_only_exact(target, source);
+                }
+            }
+            false
+        });
+        pending.len() != num_pending_before
+    }
+
+    /// The structs whose parameters are now known, and so can be instantiated to make progress on `pending`
+    fn find_structs_to_instantiate(
+        &'inst self,
+        unifier: &ValueUnifier<'inst>,
+        pending: &[FieldPathUse],
+    ) -> Vec<(FieldPathUse, ConcreteGlobalReference<TypeUUID>)> {
+        pending
+            .iter()
+            .filter_map(|use_of_path| {
+                let typ = self.first_struct_of_field_path(*use_of_path);
+                // An invalid type is reported by [Self::fully_substitute_everything]
+                (unifier.fully_substitute_recurse(typ) && typ.is_valid())
+                    .then(|| (*use_of_path, typ.unwrap_named().clone()))
+            })
+            .collect()
+    }
+
+    fn apply_instantiated_struct(
+        &'inst self,
+        use_of_path: FieldPathUse,
+        instance: Result<Rc<InstantiatedStruct>, InstantiateError>,
+        pending: &mut Vec<FieldPathUse>,
+    ) {
+        match instance {
+            Ok(instance) => {
+                let struct_instance = self
+                    .first_struct_of_field_path(use_of_path)
+                    .unwrap_struct_instance_cache();
+                // Multiple field paths may go through the same struct
+                if struct_instance.get().is_none() {
+                    struct_instance.set(instance);
+                }
+                // The path itself is typechecked by the next [Self::typecheck_ready_field_paths]
+                return;
+            }
+            // As with submodules, the struct reports its own errors
+            Err(InstantiateError::ErrorInModule) => self.errors.set_did_error(),
+            Err(InstantiateError::RecursionLimitExceeded { message }) => {
+                self.errors
+                    .error(self.field_path_span(use_of_path), message);
+            }
+        }
+        pending.retain(|p| *p != use_of_path);
     }
 
     /// TODO overloading

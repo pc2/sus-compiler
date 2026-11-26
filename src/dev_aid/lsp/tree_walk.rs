@@ -230,6 +230,15 @@ impl<'linker> LocationInfo<'linker> {
 
                     Some(RefersTo::Field(GlobalObj::Module(*md_id), field, *field_id))
                 }
+                Some(PathElemRefersTo::StructField(_, None)) => None,
+                Some(PathElemRefersTo::StructField(typ_id, Some(field_id))) => {
+                    let decl_id = linker.types[*typ_id].fields[*field_id].declaration_instruction;
+                    Some(Self::refer_to_decl(
+                        linker,
+                        GlobalObj::Type(*typ_id),
+                        decl_id,
+                    ))
+                }
                 Some(PathElemRefersTo::Field(_, None)) | None => None,
             },
             LocationKind::GlobalReference(_) => None, // For a proper Global this will have been covered by LocationKind::Global
