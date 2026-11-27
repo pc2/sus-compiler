@@ -340,6 +340,11 @@ impl RealWireDataSource {
                     f(*w, 0, 0);
                 }
             }
+            RealWireDataSource::ConstructStruct { fields } => {
+                for (_, w) in fields {
+                    f(*w, 0, 0);
+                }
+            }
             RealWireDataSource::Constant { value: _ } => {}
         }
     }

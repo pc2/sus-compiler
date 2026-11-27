@@ -195,7 +195,7 @@ In this example, we create a memory block with a read port and a write port. Thi
 - [x] Array Slices
 - [x] Ranged Integers
 - [x] Signed / Unsigned Integer math
-- [x] Structs (basic: fields, parameters, `extern struct`)
+- [x] Structs (basic: fields, parameters, `extern struct`, struct literals)
 - [x] Conditional Bindings
 - [x] Generative variables and assignments
 - [x] Generative Conditions

@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use ibig::IBig;
 
 use crate::{
+    alloc::zip_eq,
     errors::DiagnosticBuilder,
     instantiation::{
         IsPort, ModuleTypingContext, MultiplexerSource, RealWire, RealWireDataSource,
@@ -257,6 +258,16 @@ impl<'l> ModuleTypingContext<'l> {
                             "array construct",
                             &self.wires[*arr_wire],
                             arr_content,
+                        );
+                    }
+                }
+                RealWireDataSource::ConstructStruct { fields } => {
+                    let instance = w.typ.unwrap_struct_instance();
+                    for (_, field_wire, field) in zip_eq(fields, &instance.fields) {
+                        self.wire_must_be_subtype(
+                            "struct literal",
+                            &self.wires[*field_wire],
+                            &field.typ,
                         );
                     }
                 }

@@ -96,3 +96,29 @@ module TestStructBits {
     Record back = FromBits #(T: type Record)(bits)
     output bool round_trip_identical = back == r
 }
+
+// Struct literals: nested literals, shorthand fields, fields in another order than declared, constant fields, and a literal written to a state
+module TestStructLiterals {
+    input int #(FROM: 0, TO: 256) key
+    input bool[4] flags
+    input int #(FROM: -4, TO: 4)[2] pair
+    input bool valid
+
+    // Must be identical to the Record that TestStructBits builds field by field
+    Record r = Record {e: Entry {key, flags, pair}, valid}
+    output bool[19] bits = ToBits #(T: type Record)(r)
+
+    // The parameters of the literal are those of c
+    Complex #(FROM: -8, TO: 8) c = Complex {im: pair[0], re: -3}
+    output int c_re = c.re
+    output int c_im = c.im
+
+    state Record held
+    when valid {
+        held = Record {
+            valid: false,
+            e: Entry {key, flags: [true, false, true, true], pair: [1, -2]},
+        }
+    }
+    output bool[19] held_bits = ToBits #(T: type Record)(held)
+}

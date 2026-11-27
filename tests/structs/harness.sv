@@ -225,17 +225,78 @@ end
 
 endmodule
 
+////////////////////////////////////////////////////////////
+// TestStructLiterals: structs built with struct literals
+////////////////////////////////////////////////////////////
+module struct_literals_test(output logic done);
+
+logic clk = 0;
+always #5 clk = !clk;
+
+logic [7:0] key = 0;
+logic [3:0] flags = 0;
+logic signed [2:0] pair[0:1] = '{0, 0};
+logic valid = 0;
+
+logic [18:0] bits;
+logic signed [3:0] c_re, c_im;
+logic [18:0] held_bits;
+
+TestStructLiterals dut(
+    .clk,
+    .key,
+    .flags,
+    .pair,
+    .valid,
+    .bits,
+    .c_re,
+    .c_im,
+    .held_bits
+);
+
+logic [18:0] expected_bits;
+logic [18:0] expected_held_bits;
+logic held_known = 0;
+
+initial begin
+    done = 0;
+    repeat (2000) begin
+        @(negedge clk);
+        key = 8'($urandom);
+        flags = 4'($urandom);
+        pair[0] = 3'($urandom);
+        pair[1] = 3'($urandom);
+        valid = 1'($urandom);
+        #1;
+        // Same layout as in struct_bits_test
+        expected_bits = {key, flags, pair[1], pair[0], valid};
+        if (bits !== expected_bits) $fatal(1, "Record literal gave %b, expected %b", bits, expected_bits);
+        if (c_re !== -4'sd3 || c_im !== 4'(pair[0])) $fatal(1, "Complex literal gave %0d + %0di, expected -3 + %0di", c_re, c_im, pair[0]);
+        if (held_known && held_bits !== expected_held_bits) $fatal(1, "held is %b, expected %b", held_bits, expected_held_bits);
+        // held is updated at the next rising edge. flags[0] is the least significant bit
+        if (valid) begin
+            expected_held_bits = {key, 4'b1101, -3'sd2, 3'sd1, 1'b0};
+            held_known = 1;
+        end
+    end
+    $display("struct_literals_test passed");
+    done = 1;
+end
+
+endmodule
+
 module struct_tests;
 
-logic struct_fields_done, struct_memory_done, struct_bits_done;
+logic struct_fields_done, struct_memory_done, struct_bits_done, struct_literals_done;
 
 struct_fields_test struct_fields(.done(struct_fields_done));
 struct_memory_test struct_memory(.done(struct_memory_done));
 struct_bits_test struct_bits(.done(struct_bits_done));
+struct_literals_test struct_literals(.done(struct_literals_done));
 
 initial begin
     $display("Starting struct tests");
-    wait (struct_fields_done && struct_memory_done && struct_bits_done);
+    wait (struct_fields_done && struct_memory_done && struct_bits_done && struct_literals_done);
     $display("All tests passed");
     $finish();
 end

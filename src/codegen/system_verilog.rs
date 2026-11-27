@@ -904,6 +904,32 @@ impl<'g> CodeGenerationContext<'g> {
                     });
                 }
             }
+            RealWireDataSource::ConstructStruct { fields } => {
+                writeln!(self.program_text, "{wire_or_reg}{output_decl};").unwrap();
+
+                let instance = w.typ.unwrap_struct_instance();
+                for (field, field_wire, field_instance) in zip_eq(fields, &instance.fields) {
+                    if field_instance.typ.is_zero_sized() {
+                        // Zero-sized struct fields are not generated
+                        continue;
+                    }
+                    let field_wire = &self.instance.wires[*field_wire];
+                    field_wire.get_span(&self.md.link_info).debug();
+                    let field_wire_name = self.wire_name(field_wire, w.absolute_latency);
+
+                    let field_path = [PathElem::Field {
+                        field,
+                        sv_name: field_instance.sv_name.clone(),
+                    }];
+                    self.in_generate(|slf| {
+                        slf.foreach_for_copy_unpacked(&field_wire.typ, false, |path, _| {
+                            let field_wire_with_path = field_wire_name.with_path(path);
+                            let output_with_path = output_name.with_paths([&field_path, path]);
+                            format!("assign {output_with_path} = {field_wire_with_path};\n")
+                        })
+                    });
+                }
+            }
             RealWireDataSource::Multiplexer {
                 is_state,
                 sources: _,
@@ -1187,7 +1213,8 @@ impl<'g> CodeGenerationContext<'g> {
                 | RealWireDataSource::UnaryOp { .. }
                 | RealWireDataSource::BinaryOp { .. }
                 | RealWireDataSource::Constant { .. }
-                | RealWireDataSource::ConstructArray { .. } => {}
+                | RealWireDataSource::ConstructArray { .. }
+                | RealWireDataSource::ConstructStruct { .. } => {}
             }
         }
     }

@@ -652,7 +652,23 @@ pub enum ExpressionSource {
         elements: Vec<FlatID>,
         default: Option<FlatID>,
     },
+    /// `Complex {re: a, im: 3}`. Must give every field of the struct exactly once (checked in abstract typecheck).
+    ///
+    /// Always creates a wire, even if all fields are generative. (There are no compile-time struct values)
+    StructLiteral {
+        struct_ref: GlobalReference<TypeUUID>,
+        fields: Vec<StructLiteralField>,
+    },
     Literal(Value),
+}
+/// `name: value` in a [ExpressionSource::StructLiteral]. For the shorthand `name`, `value` is a read of the local variable `name`
+#[derive(Debug)]
+pub struct StructLiteralField {
+    pub name: String,
+    pub name_span: Span,
+    pub value: FlatID,
+    /// Set in abstract typecheck. Always a [PathElemRefersTo::StructField]
+    pub refers_to: OnceCell<PathElemRefersTo>,
 }
 impl ExpressionSource {
     pub fn unwrap_wire_ref(&self) -> &WireReference {

@@ -45,7 +45,7 @@ fn unify_rank<'inst>(
 
 /// Walks a path `b == a[x][y][z:w]`, and returns `a[x][y][z:w]` and `b[]` (take one array from b). Also unifies this one array with w - z
 ///
-/// Requires the instances of all structs that [RealWirePathElem::Field]s in `path` pass through to be set. See [FieldPathUse]
+/// Requires the instances of all structs that [RealWirePathElem::Field]s in `path` pass through to be set. See [StructFieldUse]
 pub fn co_walk_path<'inst>(
     mut a: &'inst ConcreteType,
     mut b: &'inst ConcreteType,
@@ -137,27 +137,29 @@ fn set_min_max_with_min_max<'inst>(
 pub struct MutableContext<'inst> {
     unifier: ValueUnifier<'inst>,
     all_submod_ids: Vec<SubModuleID>,
-    /// The paths through struct fields that haven't been typechecked yet. See [FieldPathUse]
-    pending_field_paths: Vec<FieldPathUse>,
+    /// The uses of struct fields that haven't been typechecked yet. See [StructFieldUse]
+    pending_field_uses: Vec<StructFieldUse>,
 }
 
-/// A use of a path that contains [RealWirePathElem::Field]s.
+/// A use of the fields of a struct: a path that contains [RealWirePathElem::Field]s, or a struct literal.
 ///
 /// The type of a struct's field can only be known once all parameters of the struct are known, and the struct has been instantiated.
 /// Like the instantiation of submodules, that is done by the caller of [ModuleTypingSuperContext::typecheck_step].
-/// So these paths are typechecked once their struct has been instantiated, instead of at the start of typechecking.
+/// So these are typechecked once their struct has been instantiated, instead of at the start of typechecking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldPathUse {
+pub enum StructFieldUse {
     /// The path of the [RealWireDataSource::Select] of this wire
     Select(WireID),
     /// The [MultiplexerSource::to_path] of the n-th source of this [RealWireDataSource::Multiplexer] wire
     Write(WireID, usize),
+    /// The fields of this [RealWireDataSource::ConstructStruct] wire
+    Construct(WireID),
 }
 
 /// See [ModuleTypingSuperContext::typecheck_step]
 pub struct ToInstantiate {
     pub submodules: Vec<(SubModuleID, ConcreteGlobalReference<ModuleUUID>)>,
-    pub structs: Vec<(FieldPathUse, ConcreteGlobalReference<TypeUUID>)>,
+    pub structs: Vec<(StructFieldUse, ConcreteGlobalReference<TypeUUID>)>,
 }
 impl ToInstantiate {
     pub fn is_empty(&self) -> bool {
@@ -180,7 +182,7 @@ impl<'l> ModuleTypingSuperContext<'l> {
             mutable_state_builder: move |ctx| MutableContext {
                 unifier: ValueUnifier::new(),
                 all_submod_ids: ctx.submodules.id_range().iter().collect(),
-                pending_field_paths: ctx.gather_field_paths(),
+                pending_field_uses: ctx.gather_field_uses(),
             },
         }
         .build();
@@ -211,10 +213,10 @@ impl<'l> ModuleTypingSuperContext<'l> {
             let state = self_mut.mutable_state;
             loop {
                 state.unifier.execute_ready_constraints();
-                // Typechecking field paths may make more constraints ready
+                // Typechecking field uses may make more constraints ready
                 if !self_mut
                     .ctx
-                    .typecheck_ready_field_paths(&state.unifier, &mut state.pending_field_paths)
+                    .typecheck_ready_field_uses(&state.unifier, &mut state.pending_field_uses)
                 {
                     break;
                 }
@@ -225,21 +227,21 @@ impl<'l> ModuleTypingSuperContext<'l> {
                     .try_infer_submodule_params(&state.unifier, &mut state.all_submod_ids),
                 structs: self_mut
                     .ctx
-                    .find_structs_to_instantiate(&state.unifier, &state.pending_field_paths),
+                    .find_structs_to_instantiate(&state.unifier, &state.pending_field_uses),
             }
         })
     }
 
     pub fn apply_instantiated_struct(
         &mut self,
-        use_of_path: FieldPathUse,
+        field_use: StructFieldUse,
         instance: Result<Rc<InstantiatedStruct>, InstantiateError>,
     ) {
         self.with_mut(|slf| {
             slf.ctx.apply_instantiated_struct(
-                use_of_path,
+                field_use,
                 instance,
-                &mut slf.mutable_state.pending_field_paths,
+                &mut slf.mutable_state.pending_field_uses,
             );
         })
     }
@@ -273,21 +275,24 @@ impl<'l> ModuleTypingSuperContext<'l> {
 }
 
 impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
-    fn gather_field_paths(&self) -> Vec<FieldPathUse> {
+    fn gather_field_uses(&self) -> Vec<StructFieldUse> {
         let mut result = Vec::new();
         for (wire_id, w) in &self.wires {
             match &w.source {
                 RealWireDataSource::Select { path, .. } => {
                     if path_has_field(path) {
-                        result.push(FieldPathUse::Select(wire_id));
+                        result.push(StructFieldUse::Select(wire_id));
                     }
                 }
                 RealWireDataSource::Multiplexer { sources, .. } => {
                     for (source_idx, s) in sources.iter().enumerate() {
                         if path_has_field(&s.to_path) {
-                            result.push(FieldPathUse::Write(wire_id, source_idx));
+                            result.push(StructFieldUse::Write(wire_id, source_idx));
                         }
                     }
+                }
+                RealWireDataSource::ConstructStruct { .. } => {
+                    result.push(StructFieldUse::Construct(wire_id));
                 }
                 _ => {}
             }
@@ -313,7 +318,7 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                 // Temporary vector because borrow checker doesn't like constructing the iter with unifier
                 let pairs: Vec<_> = sources
                     .iter()
-                    // Writes to struct fields are typechecked once their struct is instantiated. See [FieldPathUse]
+                    // Writes to struct fields are typechecked once their struct is instantiated. See [StructFieldUse]
                     .filter(|s| !path_has_field(&s.to_path))
                     .map(|s| {
                         let source_wire = &self.wires[s.from];
@@ -372,7 +377,7 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                 self.typecheck_binop(unifier, span, *op, out_root, left_root, right_root);
             }
             RealWireDataSource::Select { root, path } => {
-                // Selects of struct fields are typechecked once their struct is instantiated. See [FieldPathUse]
+                // Selects of struct fields are typechecked once their struct is instantiated. See [StructFieldUse]
                 if !path_has_field(path) {
                     let root_wire = &self.wires[*root];
 
@@ -402,49 +407,57 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                     );
                 }
             }
+            // The fields are typechecked once the struct is instantiated. See [StructFieldUse]
+            RealWireDataSource::ConstructStruct { .. } => {}
             // type is already set when the wire was created
             RealWireDataSource::Constant { value: _ } => {}
         };
     }
 
-    /// The root type and path of a [FieldPathUse]
+    /// The root type and path of a [StructFieldUse::Select] or [StructFieldUse::Write]
     fn field_path(
         &'inst self,
-        use_of_path: FieldPathUse,
+        field_use: StructFieldUse,
     ) -> (&'inst ConcreteType, &'inst [RealWirePathElem]) {
-        match use_of_path {
-            FieldPathUse::Select(wire_id) => {
+        match field_use {
+            StructFieldUse::Select(wire_id) => {
                 let_unwrap!(
                     RealWireDataSource::Select { root, path },
                     &self.wires[wire_id].source
                 );
                 (&self.wires[*root].typ, path)
             }
-            FieldPathUse::Write(wire_id, source_idx) => {
+            StructFieldUse::Write(wire_id, source_idx) => {
                 let w = &self.wires[wire_id];
                 let_unwrap!(RealWireDataSource::Multiplexer { sources, .. }, &w.source);
                 (&w.typ, &sources[source_idx].to_path)
             }
+            StructFieldUse::Construct(_) => unreachable!("A struct literal has no path"),
         }
     }
-    fn field_path_span(&self, use_of_path: FieldPathUse) -> Span {
-        match use_of_path {
-            FieldPathUse::Select(wire_id) => self.wires[wire_id].get_span(self.link_info),
-            FieldPathUse::Write(wire_id, source_idx) => {
+    fn field_use_span(&self, field_use: StructFieldUse) -> Span {
+        match field_use {
+            StructFieldUse::Select(wire_id) => self.wires[wire_id].get_span(self.link_info),
+            StructFieldUse::Write(wire_id, source_idx) => {
                 let_unwrap!(
                     RealWireDataSource::Multiplexer { sources, .. },
                     &self.wires[wire_id].source
                 );
                 sources[source_idx].write_span
             }
+            StructFieldUse::Construct(wire_id) => self.wires[wire_id].get_span(self.link_info),
         }
     }
 
-    /// The struct that the first [RealWirePathElem::Field] of the path accesses a field of.
+    /// The struct that must be instantiated to typecheck `field_use`.
     ///
+    /// For a path that is the struct that the first [RealWirePathElem::Field] accesses a field of.
     /// This is the only struct of the path that may not be instantiated yet: the fields of an [InstantiatedStruct] are fully instantiated themselves
-    fn first_struct_of_field_path(&'inst self, use_of_path: FieldPathUse) -> &'inst ConcreteType {
-        let (mut typ, path) = self.field_path(use_of_path);
+    fn struct_of_field_use(&'inst self, field_use: StructFieldUse) -> &'inst ConcreteType {
+        if let StructFieldUse::Construct(wire_id) = field_use {
+            return &self.wires[wire_id].typ;
+        }
+        let (mut typ, path) = self.field_path(field_use);
         for p in path {
             match p {
                 RealWirePathElem::Field { .. } => return typ,
@@ -459,38 +472,49 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
         unreachable!("Not a field path")
     }
 
-    /// Typechecks all [FieldPathUse]s whose structs have been instantiated, and removes them from `pending`. Returns true if there were any
-    fn typecheck_ready_field_paths(
+    /// Typechecks all [StructFieldUse]s whose structs have been instantiated, and removes them from `pending`. Returns true if there were any
+    fn typecheck_ready_field_uses(
         &'inst self,
         unifier: &ValueUnifier<'inst>,
-        pending: &mut Vec<FieldPathUse>,
+        pending: &mut Vec<StructFieldUse>,
     ) -> bool {
         let num_pending_before = pending.len();
-        pending.retain(|use_of_path| {
+        pending.retain(|field_use| {
             let struct_instance = self
-                .first_struct_of_field_path(*use_of_path)
+                .struct_of_field_use(*field_use)
                 .unwrap_struct_instance_cache();
             if struct_instance.get().is_none() {
                 return true;
             }
-            let (root_typ, path) = self.field_path(*use_of_path);
-            match *use_of_path {
-                FieldPathUse::Select(wire_id) => {
+            match *field_use {
+                StructFieldUse::Select(wire_id) => {
+                    let (root_typ, path) = self.field_path(*field_use);
                     let (found, expected) =
                         co_walk_path(root_typ, &self.wires[wire_id].typ, path, unifier);
                     // Checked in final_check
                     let _ = unifier.unify_concrete_all(found, expected);
                 }
-                FieldPathUse::Write(wire_id, source_idx) => {
+                StructFieldUse::Write(wire_id, source_idx) => {
                     let_unwrap!(
                         RealWireDataSource::Multiplexer { sources, .. },
                         &self.wires[wire_id].source
                     );
                     let source_wire = &self.wires[sources[source_idx].from];
+                    let (root_typ, path) = self.field_path(*field_use);
                     let (target, source) = co_walk_path(root_typ, &source_wire.typ, path, unifier);
                     // The type of a field is fully known, so it is never inferred from what is written to it.
                     // The subtype check is done by final_checks
                     let _ = unifier.unify_concrete_only_exact(target, source);
+                }
+                StructFieldUse::Construct(wire_id) => {
+                    let w = &self.wires[wire_id];
+                    let_unwrap!(RealWireDataSource::ConstructStruct { fields }, &w.source);
+                    let instance: &'inst InstantiatedStruct = struct_instance.get().unwrap();
+                    for (_, field_wire, field) in zip_eq(fields, &instance.fields) {
+                        // As with writes to fields. The subtype check is done by final_checks
+                        let _ = unifier
+                            .unify_concrete_only_exact(&field.typ, &self.wires[*field_wire].typ);
+                    }
                 }
             }
             false
@@ -502,45 +526,44 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
     fn find_structs_to_instantiate(
         &'inst self,
         unifier: &ValueUnifier<'inst>,
-        pending: &[FieldPathUse],
-    ) -> Vec<(FieldPathUse, ConcreteGlobalReference<TypeUUID>)> {
+        pending: &[StructFieldUse],
+    ) -> Vec<(StructFieldUse, ConcreteGlobalReference<TypeUUID>)> {
         pending
             .iter()
-            .filter_map(|use_of_path| {
-                let typ = self.first_struct_of_field_path(*use_of_path);
+            .filter_map(|field_use| {
+                let typ = self.struct_of_field_use(*field_use);
                 // An invalid type is reported by [Self::fully_substitute_everything]
                 (unifier.fully_substitute_recurse(typ) && typ.is_valid())
-                    .then(|| (*use_of_path, typ.unwrap_named().clone()))
+                    .then(|| (*field_use, typ.unwrap_named().clone()))
             })
             .collect()
     }
 
     fn apply_instantiated_struct(
         &'inst self,
-        use_of_path: FieldPathUse,
+        field_use: StructFieldUse,
         instance: Result<Rc<InstantiatedStruct>, InstantiateError>,
-        pending: &mut Vec<FieldPathUse>,
+        pending: &mut Vec<StructFieldUse>,
     ) {
         match instance {
             Ok(instance) => {
                 let struct_instance = self
-                    .first_struct_of_field_path(use_of_path)
+                    .struct_of_field_use(field_use)
                     .unwrap_struct_instance_cache();
-                // Multiple field paths may go through the same struct
+                // Multiple field uses may go through the same struct
                 if struct_instance.get().is_none() {
                     struct_instance.set(instance);
                 }
-                // The path itself is typechecked by the next [Self::typecheck_ready_field_paths]
+                // The use itself is typechecked by the next [Self::typecheck_ready_field_uses]
                 return;
             }
             // As with submodules, the struct reports its own errors
             Err(InstantiateError::ErrorInModule) => self.errors.set_did_error(),
             Err(InstantiateError::RecursionLimitExceeded { message }) => {
-                self.errors
-                    .error(self.field_path_span(use_of_path), message);
+                self.errors.error(self.field_use_span(field_use), message);
             }
         }
-        pending.retain(|p| *p != use_of_path);
+        pending.retain(|p| *p != field_use);
     }
 
     /// TODO overloading

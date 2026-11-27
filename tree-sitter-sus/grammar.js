@@ -288,7 +288,8 @@ module.exports = grammar({
             $.binary_op,
             $.func_call,
             $.field_access,
-            $.array_list_expression
+            $.array_list_expression,
+            $.struct_literal
         ),
 
         unary_op: $ => prec(PREC.unary, seq(
@@ -398,6 +399,28 @@ module.exports = grammar({
             );
         },
 
+        // `Complex {re: 1, im: x}`, `Vec #(T: type bool, N: 3) {data, valid: true}`. A field without value takes the local of the same name
+        // `if X {a}` is ambiguous: an if with body `{a}`, or a struct literal `X {a}` as the condition. Prefer the body
+        struct_literal: $ => prec.dynamic(-1, seq(
+            field('name', $.template_global),
+            field('fields', $.struct_literal_fields)
+        )),
+
+        struct_literal_fields: $ => seq(
+            '{',
+            commaSepSeq($, $.struct_literal_field),
+            '}'
+        ),
+
+        struct_literal_field: $ => seq(
+            field('name', $.identifier),
+            optional(seq(
+                ':',
+                optional($._linebreak),
+                field('value', $._expression)
+            ))
+        ),
+
         // Utilities
 
         namespace_list: $ => sepSeq1($.identifier, '::'),
@@ -469,6 +492,10 @@ module.exports = grammar({
         [$.if_statement], // `when x` newline `{`
         [$.interface_ports], // `action x : int a` newline `->`
         [$._interface_ports_output],
+
+        // `X {` after an expression position is either the name of a struct literal, or an expression followed by a block (`if X {`, `for int I in 0..X {`, `action a'X {`).
+        // GLR explores both, the struct literal dies at the first thing that isn't a field.
+        [$._expression, $.struct_literal],
     ],
 
     word: $=> $.identifier,

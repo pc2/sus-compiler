@@ -1421,14 +1421,38 @@ impl<'l> ExecutionContext<'l> {
                     default,
                 }
             }
+            ExpressionSource::StructLiteral { struct_ref, fields } => {
+                // Abstract typecheck made sure every field is given exactly once
+                let struct_fields = &self.globals.types[struct_ref.id].fields;
+                let fields = struct_fields.try_map(|(field_id, _)| {
+                    let given = fields
+                        .iter()
+                        .find(|given| {
+                            let_unwrap!(
+                                PathElemRefersTo::StructField(_, given_field),
+                                given.refers_to.get().unwrap()
+                            );
+                            *given_field == Some(field_id)
+                        })
+                        .unwrap();
+                    self.get_wire_or_constant_as_wire(given.value, clock)
+                })?;
+                RealWireDataSource::ConstructStruct { fields }
+            }
             ExpressionSource::Literal(_) => {
                 unreachable!("Constant cannot be non-compile-time");
             }
         };
         // By now all multi-output expressions are already handled
-        let typ = self
-            .concretize_type(expression.as_single_output_expr().unwrap().typ, None)
-            .unwrap();
+        let typ = match &expression.source {
+            // The arguments written on the struct are not part of the expression's abstract type
+            ExpressionSource::StructLiteral { struct_ref, .. } => {
+                ConcreteType::new_named(self.execute_global_ref(struct_ref)?)
+            }
+            _ => self
+                .concretize_type(expression.as_single_output_expr().unwrap().typ, None)
+                .unwrap(),
+        };
         Ok(vec![self.wires.alloc(RealWire {
             name: self.unique_name_producer.get_unique_name(""),
             typ,
@@ -1693,6 +1717,9 @@ impl<'l> ExecutionContext<'l> {
                     Box::new(self.generation_state.get_generation_value(default).clone())
                 });
                 Value::Array(ArrayValue { values, default })
+            }
+            ExpressionSource::StructLiteral { .. } => {
+                unreachable!("Struct literals are never generative")
             }
             ExpressionSource::Literal(value) => value.clone(),
         })

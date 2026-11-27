@@ -229,6 +229,14 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrParamMismatch #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrFieldOutOfBounds #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructErrUnresolvedParams #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructLiteralGeneric #(T: type int #(FROM: 0, TO: 16), N: 4)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructLiteralUse #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructLiteralInCondition #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrFieldOutOfBounds #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructComplex #(FROM: 0, TO: 5)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrParamMismatch #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrUnresolvedParams #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrBadStruct #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -440,6 +448,10 @@
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructErrParamMismatch due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructErrFieldOutOfBounds due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructErrUnresolvedParams due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrFieldOutOfBounds due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrParamMismatch due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrUnresolvedParams due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrBadStruct due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate generative due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate assignment_producer due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_various_assignments due to errors
@@ -5470,6 +5482,308 @@ Warning: Unused Variable: This variable does not affect the output ports of this
       │                   ┬  
       │                   ╰── Unused Variable: This variable does not affect the output ports of this module
 ──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2002:13 ]
+      │
+ 2002 │     input bool b
+      │                ┬  
+      │                ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2003:30 ]
+      │
+ 2003 │     input int #(FROM: 0, TO: 4) x
+      │                                 ┬  
+      │                                 ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2005:34 ]
+      │
+ 2005 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex {re: x}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Missing fields in this literal of StructComplex: 'im'
+      ╭─[ test.sus:2005:38 ]
+      │
+ 2005 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex {re: x}
+      │                                         ──────┬──────  
+      │                                               ╰──────── Missing fields in this literal of StructComplex: 'im'
+      │
+      ├─[ test.sus:2005:38 ]
+      │
+ 1754 │ struct StructComplex #(int FROM, int TO) {
+      │        ──────┬──────  
+      │              ╰──────── 'StructComplex' defined here
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2007:34 ]
+      │
+ 2007 │     StructComplex #(FROM: 0, TO: 4) c = StructComplex {re: x, im: x, re: 2, nope: 1}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: The field 're' is given more than once
+      ╭─[ test.sus:2007:67 ]
+      │
+ 2007 │     StructComplex #(FROM: 0, TO: 4) c = StructComplex {re: x, im: x, re: 2, nope: 1}
+      │                                                        ─┬            ─┬  
+      │                                                         ╰──────────────── First given here
+      │                                                                       │  
+      │                                                                       ╰── The field 're' is given more than once
+──────╯
+Error: No such field 'nope' on StructComplex. Available fields are 're', 'im'
+      ╭─[ test.sus:2007:74 ]
+      │
+ 2007 │     StructComplex #(FROM: 0, TO: 4) c = StructComplex {re: x, im: x, re: 2, nope: 1}
+      │                                                                             ──┬─  
+      │                                                                               ╰─── No such field 'nope' on StructComplex. Available fields are 're', 'im'
+      │
+      ├─[ test.sus:2007:74 ]
+      │
+ 1754 │ struct StructComplex #(int FROM, int TO) {
+      │        ──────┬──────  
+      │              ╰──────── 'StructComplex' defined here
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2009:34 ]
+      │
+ 2009 │     StructComplex #(FROM: 0, TO: 4) d = StructComplex {re: b, im: x}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Typing Error: struct field expects 'int #(FROM: _, TO: _)' but was given 'bool #()'
+      ╭─[ test.sus:2009:57 ]
+      │
+ 2009 │     StructComplex #(FROM: 0, TO: 4) d = StructComplex {re: b, im: x}
+      │                                                            ┬  
+      │                                                            ╰── Typing Error: struct field expects 'int #(FROM: _, TO: _)' but was given 'bool #()'
+      │
+      ├─[ test.sus:2009:57 ]
+      │
+ 1755 │     int #(FROM, TO) re
+      │                     ─┬  
+      │                      ╰── 're' declared here
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2011:34 ]
+      │
+ 2011 │     StructComplex #(FROM: 0, TO: 4) e = StructComplex {re, im: x}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: No local variable named 're' to initialize this field with. Give the field a value with `re: value`
+      ╭─[ test.sus:2011:53 ]
+      │
+ 2011 │     StructComplex #(FROM: 0, TO: 4) e = StructComplex {re, im: x}
+      │                                                        ─┬  
+      │                                                         ╰── No local variable named 're' to initialize this field with. Give the field a value with `re: value`
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2012:34 ]
+      │
+ 2012 │     StructComplex #(FROM: 0, TO: 4) f = StructComplex {b, im: x}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Missing fields in this literal of StructComplex: 're'
+      ╭─[ test.sus:2012:38 ]
+      │
+ 2012 │     StructComplex #(FROM: 0, TO: 4) f = StructComplex {b, im: x}
+      │                                         ──────┬──────  
+      │                                               ╰──────── Missing fields in this literal of StructComplex: 're'
+      │
+      ├─[ test.sus:2012:38 ]
+      │
+ 1754 │ struct StructComplex #(int FROM, int TO) {
+      │        ──────┬──────  
+      │              ╰──────── 'StructComplex' defined here
+──────╯
+Error: No such field 'b' on StructComplex. Available fields are 're', 'im'
+      ╭─[ test.sus:2012:53 ]
+      │
+ 2012 │     StructComplex #(FROM: 0, TO: 4) f = StructComplex {b, im: x}
+      │                                                        ┬  
+      │                                                        ╰── No such field 'b' on StructComplex. Available fields are 're', 'im'
+      │
+      ├─[ test.sus:2012:53 ]
+      │
+ 1754 │ struct StructComplex #(int FROM, int TO) {
+      │        ──────┬──────  
+      │              ╰──────── 'StructComplex' defined here
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2014:6 ]
+      │
+ 2014 │     int g = int {re: 1}
+      │         ┬  
+      │         ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: 'int' is not a struct, so it cannot be constructed with a struct literal
+      ╭─[ test.sus:2014:10 ]
+      │
+ 2014 │     int g = int {re: 1}
+      │             ─┬─  
+      │              ╰─── 'int' is not a struct, so it cannot be constructed with a struct literal
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2015:4 ]
+      │
+ 2015 │     T h = T {re: 1}
+      │       ┬  
+      │       ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Struct literals require a struct. A template type has no known fields
+      ╭─[ test.sus:2015:8 ]
+      │
+ 2015 │     T h = T {re: 1}
+      │           ┬  
+      │           ╰── Struct literals require a struct. A template type has no known fields
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2016:34 ]
+      │
+ 2016 │     StructComplex #(FROM: 0, TO: 4) i = StructDoesNotExist {re: 1}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: No Global 'StructDoesNotExist' was found.
+      ╭─[ test.sus:2016:38 ]
+      │
+ 2016 │     StructComplex #(FROM: 0, TO: 4) i = StructDoesNotExist {re: 1}
+      │                                         ─────────┬────────  
+      │                                                  ╰────────── No Global 'StructDoesNotExist' was found.
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2018:6 ]
+      │
+ 2018 │     int j = StructComplex {re: 1, im: 2}.re
+      │         ┬  
+      │         ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: struct literals are not allowed within a wire reference
+      ╭─[ test.sus:2018:10 ]
+      │
+ 2018 │     int j = StructComplex {re: 1, im: 2}.re
+      │             ──────────────┬─────────────  
+      │                           ╰─────────────── struct literals are not allowed within a wire reference
+──────╯
+Error: Structs cannot be used in generative code (yet). Only non-generative wires can be structs
+      ╭─[ test.sus:2020:2 ]
+      │
+ 2020 │     gen StructComplex #(FROM: 0, TO: 4) k = StructComplex {re: 1, im: 2}
+      │     ──────────────────┬──────────────────  
+      │                       ╰──────────────────── Structs cannot be used in generative code (yet). Only non-generative wires can be structs
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2020:38 ]
+      │
+ 2020 │     gen StructComplex #(FROM: 0, TO: 4) k = StructComplex {re: 1, im: 2}
+      │                                         ┬  
+      │                                         ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Attempting to write a runtime value to a generative target
+      ╭─[ test.sus:2020:42 ]
+      │
+ 2020 │     gen StructComplex #(FROM: 0, TO: 4) k = StructComplex {re: 1, im: 2}
+      │                                         ┬   ──────────────┬─────────────  
+      │                                         ╰───────────────────────────────── This is a generative target
+      │                                                           │               
+      │                                                           ╰─────────────── Attempting to write a runtime value to a generative target
+──────╯
+Error: Argument in type must be a compile-time expression
+      ╭─[ test.sus:2021:24 ]
+      │
+ 2021 │     StructComplex #(FROM: x, TO: 4) l = StructComplex #(FROM: x, TO: 4) {re: 1, im: 2}
+      │                           ┬  
+      │                           ╰── Argument in type must be a compile-time expression
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2021:34 ]
+      │
+ 2021 │     StructComplex #(FROM: x, TO: 4) l = StructComplex #(FROM: x, TO: 4) {re: 1, im: 2}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Argument in global reference must be a compile-time expression
+      ╭─[ test.sus:2021:60 ]
+      │
+ 2021 │     StructComplex #(FROM: x, TO: 4) l = StructComplex #(FROM: x, TO: 4) {re: 1, im: 2}
+      │                                                               ┬  
+      │                                                               ╰── Argument in global reference must be a compile-time expression
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2024:31 ]
+      │
+ 2024 │     input int #(FROM: 0, TO: 40) x
+      │                                  ┬  
+      │                                  ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2025:34 ]
+      │
+ 2025 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex {re: x, im: 1}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Typecheck error: In struct literal, found int #(FROM: 0, TO: 40), which is not a subtype of the expected type int #(FROM: 0, TO: 4)
+      ╭─[ test.sus:2025:57 ]
+      │
+ 2025 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex {re: x, im: 1}
+      │                                                            ┬  
+      │                                                            ╰── Typecheck error: In struct literal, found int #(FROM: 0, TO: 40), which is not a subtype of the expected type int #(FROM: 0, TO: 4)
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:2028:34 ]
+      │
+ 2028 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex #(FROM: 0, TO: 5) {re: 1, im: 1}
+      │                                     ┬  
+      │                                     ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2028:34 ]
+      │
+ 2028 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex #(FROM: 0, TO: 5) {re: 1, im: 1}
+      │                                     ┬  
+      │                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Typecheck error: In multiplexer, found StructComplex #(FROM: 0, TO: 5), which is not a subtype of the expected type StructComplex #(FROM: 0, TO: 4)
+      ╭─[ test.sus:2028:38 ]
+      │
+ 2028 │     StructComplex #(FROM: 0, TO: 4) a = StructComplex #(FROM: 0, TO: 5) {re: 1, im: 1}
+      │     ────────────────┬────────────────   ───────────────────────┬──────────────────────  
+      │                     ╰─────────────────────────────────────────────────────────────────── Writing to this, which has type StructComplex #(FROM: 0, TO: 4)
+      │                                                                │                        
+      │                                                                ╰──────────────────────── Typecheck error: In multiplexer, found StructComplex #(FROM: 0, TO: 5), which is not a subtype of the expected type StructComplex #(FROM: 0, TO: 4)
+──────╯
+Error: Some parameters of '_3' were still unknown: StructComplex #(FROM: ?, TO: ?)
+      ╭─[ test.sus:2032:18 ]
+      │
+ 2032 │     output bool b = StructComplex {re: 1, im: 2} == StructComplex {re: 1, im: 2}
+      │                     ──────────────┬─────────────  
+      │                                   ╰─────────────── Some parameters of '_3' were still unknown: StructComplex #(FROM: ?, TO: ?)
+──────╯
+Error: Some parameters of '_6' were still unknown: StructComplex #(FROM: ?, TO: ?)
+      ╭─[ test.sus:2032:50 ]
+      │
+ 2032 │     output bool b = StructComplex {re: 1, im: 2} == StructComplex {re: 1, im: 2}
+      │                                                     ──────────────┬─────────────  
+      │                                                                   ╰─────────────── Some parameters of '_6' were still unknown: StructComplex #(FROM: ?, TO: ?)
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:2035:30 ]
+      │
+ 2035 │     StructNegativeSize #(N: -1) n = StructNegativeSize {data: []}
+      │                                 ┬  
+      │                                 ╰── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2035:30 ]
+      │
+ 2035 │     StructNegativeSize #(N: -1) n = StructNegativeSize {data: []}
+      │                                 ┬  
+      │                                 ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
     │
@@ -8587,6 +8901,8 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for StructGenericUse #() as "StructGenericUse"
 [INFO  sus_compiler::codegen] Code generated for StructToBits #() as "StructToBits"
 [INFO  sus_compiler::codegen] Code generated for StructFieldNeverWritten #() as "StructFieldNeverWritten"
+[INFO  sus_compiler::codegen] Code generated for StructLiteralUse #() as "StructLiteralUse"
+[INFO  sus_compiler::codegen] Code generated for StructLiteralInCondition #() as "StructLiteralInCondition"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

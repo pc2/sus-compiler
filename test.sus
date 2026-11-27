@@ -1946,3 +1946,91 @@ module StructErrUnresolvedParams {
 	a.re = 1
 	a.im = 2
 }
+
+// ===== Struct literals =====
+module StructLiteralGeneric #(T, int N) : T[N] data -> StructVec #(T, N) v {
+	// The size of flags comes from the field's type
+	v = StructVec {data, flags: [false ...], valid: true}
+}
+module StructLiteralUse {
+	input int #(FROM: -8, TO: 8) x
+	input int #(FROM: 0, TO: 16)[4] data
+	input bool cond
+	output int o
+	output bool o2
+
+	// Parameters given on the literal
+	StructComplex #(FROM: -8, TO: 8) c = StructComplex #(FROM: -8, TO: 8) {re: x, im: 3}
+	// Parameters taken from what the literal is assigned to. Fields may be given in any order
+	StructComplex #(FROM: -8, TO: 8) d = StructComplex {im: x, re: -1}
+
+	bool[2] flags = [cond, !cond]
+	// Nested literals, shorthand fields, and a literal of only constants
+	StructNested n = StructNested {
+		c: StructComplex {re: 1, im: 2},
+		v: StructVec {data, flags, valid: cond},
+	}
+
+	state StructNested st
+	when cond {
+		st = StructNested {c, v: StructLiteralGeneric(data)}
+	}
+
+	// Zero-sized fields, fields named like SystemVerilog keywords, extern structs
+	StructZeroSizedFields z = StructZeroSizedFields {z: 0, b: cond, zs: [3, 3]}
+	StructAllZeroSized az = StructAllZeroSized {z: 0}
+	StructKeywordFields k = StructKeywordFields {logic: cond, wire: z.b, x: az.z == 0}
+	StructExtern e = StructExtern {data: [cond ...], cnt: data[0]}
+
+	// As argument of a function, in a register, and compared
+	reg StructComplex sum = StructComplexAdd(StructComplex {re: st.c.re, im: d.im}, c)
+	o = sum.re + n.v.data[1] + e.cnt
+	o2 = (c == StructComplex #(FROM: -8, TO: 8) {re: 1, im: 1}) & st.v.valid & k.logic & k.wire & k.x
+}
+module StructLiteralInCondition {
+	input bool b
+	gen bool X = true
+	output bool a
+	// `X {...}` after `if` is the body of the if, not a struct literal
+	if X { a = b }
+	// When the braces can only be a struct literal, it may be used in a condition
+	when StructComplex #(FROM: 0, TO: 4) {re: 1, im: 2} == StructComplex #(FROM: 0, TO: 4) {re: 1, im: 2} {
+		a = true
+	}
+}
+module StructLiteralErrFields #(T) {
+	input bool b
+	input int #(FROM: 0, TO: 4) x
+	// Missing field
+	StructComplex #(FROM: 0, TO: 4) a = StructComplex {re: x}
+	// Field given twice, and a field that doesn't exist
+	StructComplex #(FROM: 0, TO: 4) c = StructComplex {re: x, im: x, re: 2, nope: 1}
+	// Wrong type
+	StructComplex #(FROM: 0, TO: 4) d = StructComplex {re: b, im: x}
+	// Shorthand without a local variable of that name, and with a local that isn't a field
+	StructComplex #(FROM: 0, TO: 4) e = StructComplex {re, im: x}
+	StructComplex #(FROM: 0, TO: 4) f = StructComplex {b, im: x}
+	// Not structs
+	int g = int {re: 1}
+	T h = T {re: 1}
+	StructComplex #(FROM: 0, TO: 4) i = StructDoesNotExist {re: 1}
+	// A struct literal is not a wire reference
+	int j = StructComplex {re: 1, im: 2}.re
+	// Struct literals are never generative
+	gen StructComplex #(FROM: 0, TO: 4) k = StructComplex {re: 1, im: 2}
+	StructComplex #(FROM: x, TO: 4) l = StructComplex #(FROM: x, TO: 4) {re: 1, im: 2}
+}
+module StructLiteralErrFieldOutOfBounds {
+	input int #(FROM: 0, TO: 40) x
+	StructComplex #(FROM: 0, TO: 4) a = StructComplex {re: x, im: 1}
+}
+module StructLiteralErrParamMismatch {
+	StructComplex #(FROM: 0, TO: 4) a = StructComplex #(FROM: 0, TO: 5) {re: 1, im: 1}
+}
+module StructLiteralErrUnresolvedParams {
+	// Struct parameters are not inferred from the fields of the literal
+	output bool b = StructComplex {re: 1, im: 2} == StructComplex {re: 1, im: 2}
+}
+module StructLiteralErrBadStruct {
+	StructNegativeSize #(N: -1) n = StructNegativeSize {data: []}
+}

@@ -160,6 +160,10 @@ pub enum RealWireDataSource {
         array_wires: Vec<WireID>,
         default: Option<WireID>,
     },
+    /// `MyStruct {a: x, b: y}`. One wire per field of the struct
+    ConstructStruct {
+        fields: FlatAlloc<WireID, StructFieldIDMarker>,
+    },
     Constant {
         value: Value,
     },
@@ -466,6 +470,11 @@ impl ForEachContainedWire for RealWireDataSource {
                 array_wires.for_each_wire(f);
                 if let Some(default) = default {
                     f(*default);
+                }
+            }
+            RealWireDataSource::ConstructStruct { fields } => {
+                for (_, field_wire) in fields {
+                    f(*field_wire);
                 }
             }
             RealWireDataSource::Constant { value: _ } => {}

@@ -27,8 +27,9 @@ pub enum LocationKind<'linker> {
         #[allow(unused)]
         name_span: Span,
         refers_to: Option<&'linker PathElemRefersTo>,
+        /// None for the fields of a struct literal
         #[allow(unused)]
-        in_wire_ref: &'linker WireReference,
+        in_wire_ref: Option<&'linker WireReference>,
     },
     UsedTemplateArg {
         written_arg: &'linker WrittenTemplateArg,
@@ -517,7 +518,7 @@ impl<'linker, 'fns> TreeWalker<'linker, 'fns> {
                             name,
                             name_span: *name_span,
                             refers_to: refers_to.get(),
-                            in_wire_ref: wire_ref,
+                            in_wire_ref: Some(wire_ref),
                         },
                         in_global,
                     });
@@ -621,8 +622,30 @@ impl<'linker, 'fns> TreeWalker<'linker, 'fns> {
                 Instruction::Expression(expr) => {
                     // Don't use [LinkInfo::iter_wire_refs()]
                     // such that walk_wire_ref is always ordered after the other subexpressions
-                    if let ExpressionSource::WireRef(wire_ref) = &expr.source {
-                        self.walk_wire_ref(parent, link_info, wire_ref);
+                    match &expr.source {
+                        ExpressionSource::WireRef(wire_ref) => {
+                            self.walk_wire_ref(parent, link_info, wire_ref);
+                        }
+                        ExpressionSource::StructLiteral { struct_ref, fields } => {
+                            self.walk_global_reference(
+                                parent,
+                                link_info,
+                                GlobalObj::Type(struct_ref),
+                            );
+                            for field in fields {
+                                self.visit(LocationInfo {
+                                    span: field.name_span,
+                                    kind: LocationKind::Field {
+                                        name: &field.name,
+                                        name_span: field.name_span,
+                                        refers_to: field.refers_to.get(),
+                                        in_wire_ref: None,
+                                    },
+                                    in_global,
+                                });
+                            }
+                        }
+                        _ => {}
                     }
                     if let ExpressionOutput::MultiWrite(writes) = &expr.output {
                         for wr in writes {

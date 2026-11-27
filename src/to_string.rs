@@ -956,6 +956,13 @@ impl LinkInfo {
                             }
                             write!(f, "]")?;
                         }
+                        ExpressionSource::StructLiteral { struct_ref, fields } => {
+                            let struct_name = &globals.types[struct_ref.id].link_info.name;
+                            let fields = display_join(", ", fields, |f, field| {
+                                write!(f, "{}: {:?}", field.name, field.value)
+                            });
+                            write!(f, "{struct_name} {{{fields}}}")?;
+                        }
                         ExpressionSource::Literal(value) => {
                             write!(f, "literal {value}")?;
                         }
@@ -1414,6 +1421,12 @@ impl ModuleTypingContext<'_> {
                         write!(f, "{sep}{} ...", self.name(*default))?;
                     }
                     write!(f, "]")?;
+                }
+                RealWireDataSource::ConstructStruct { fields } => {
+                    let s = display_join(", ", fields.iter(), |f, (_, item)| {
+                        write!(f, "{}", self.name(*item))
+                    });
+                    writeln!(f, " = {{{s}}}")?;
                 }
                 RealWireDataSource::Constant { value } => writeln!(f, " = {value}")?,
             }
