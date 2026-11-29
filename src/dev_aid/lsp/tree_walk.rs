@@ -89,6 +89,8 @@ pub enum RefersTo<'linker> {
     LocalAction(GlobalUUID, &'linker ActionDeclaration, FlatID),
     Global(GlobalUUID),
     Field(GlobalUUID, &'linker Field, FieldID),
+    /// A field of a struct. Referenced from its declaration in the struct, from field accesses and from struct literals
+    StructField(TypeUUID, &'linker StructField, StructFieldID),
     Parameter(GlobalUUID, &'linker Parameter, TemplateID),
 }
 
@@ -102,6 +104,7 @@ impl<'linker> PartialEq for RefersTo<'linker> {
             (Self::LocalAction(_, l1, _), Self::LocalAction(_, r1, _)) => std::ptr::eq(*l1, *r1),
             (Self::Global(l0), Self::Global(r0)) => *l0 == *r0,
             (Self::Field(_, l1, _), Self::Field(_, r1, _)) => std::ptr::eq(*l1, *r1),
+            (Self::StructField(_, l1, _), Self::StructField(_, r1, _)) => std::ptr::eq(*l1, *r1),
             (Self::Parameter(_, l1, _), Self::Parameter(_, r1, _)) => std::ptr::eq(*l1, *r1),
             _ => false,
         }
@@ -131,8 +134,18 @@ impl<'linker> LocationInfo<'linker> {
                 &linker.globals[in_global].parameters[template_id],
                 template_id,
             ),
+            DeclarationKind::StructField(field_id) => {
+                Self::refer_to_struct_field(linker, in_global.unwrap_type(), field_id)
+            }
             _ => RefersTo::LocalDecl(in_global, decl, decl_id),
         }
+    }
+    fn refer_to_struct_field(
+        linker: &'linker Linker,
+        typ_id: TypeUUID,
+        field_id: StructFieldID,
+    ) -> RefersTo<'linker> {
+        RefersTo::StructField(typ_id, &linker.types[typ_id].fields[field_id], field_id)
     }
     fn refer_to_submodule(
         linker: &'linker Linker,
@@ -233,12 +246,7 @@ impl<'linker> LocationInfo<'linker> {
                 }
                 Some(PathElemRefersTo::StructField(_, None)) => None,
                 Some(PathElemRefersTo::StructField(typ_id, Some(field_id))) => {
-                    let decl_id = linker.types[*typ_id].fields[*field_id].declaration_instruction;
-                    Some(Self::refer_to_decl(
-                        linker,
-                        GlobalObj::Type(*typ_id),
-                        decl_id,
-                    ))
+                    Some(Self::refer_to_struct_field(linker, *typ_id, *field_id))
                 }
                 Some(PathElemRefersTo::Field(_, None)) | None => None,
             },
@@ -255,7 +263,10 @@ impl<'linker> RefersTo<'linker> {
             RefersTo::LocalDecl(in_obj, ..)
             | RefersTo::LocalSubModule(in_obj, ..)
             | RefersTo::LocalAction(in_obj, ..) => Some(*in_obj),
-            RefersTo::Global(..) | RefersTo::Field(..) | RefersTo::Parameter(..) => None,
+            RefersTo::Global(..)
+            | RefersTo::Field(..)
+            | RefersTo::StructField(..)
+            | RefersTo::Parameter(..) => None,
         }
     }
 }
@@ -385,6 +396,68 @@ pub fn gather_all_references_across_all_files(
     }
 
     ref_locations
+}
+
+/// The name spans of the shorthand fields of struct literals (`MyStruct {field}`) in this file.
+/// Such a name is both the struct field, and a read of the local variable of the same name.
+fn struct_literal_shorthands(linker: &Linker, file: &FileData) -> Vec<Span> {
+    let mut result = Vec::new();
+    for global in &file.associated_values {
+        let link_info = &linker.globals[*global];
+        for (_, inst) in &link_info.instructions {
+            if let Instruction::Expression(Expression {
+                source: ExpressionSource::StructLiteral { fields, .. },
+                ..
+            }) = inst
+            {
+                for field in fields {
+                    if link_info.instructions[field.value].get_span() == field.name_span {
+                        result.push(field.name_span);
+                    }
+                }
+            }
+        }
+    }
+    result
+}
+
+/// The edits to rename the object at `pos` to `new_name`, across all files.
+///
+/// Shorthand struct literal fields `MyStruct {name}` are expanded, such that they keep referring to both the field and the local variable.
+pub fn gather_rename_edits(
+    linker: &Linker,
+    file_id: FileUUID,
+    pos: usize,
+    new_name: &str,
+) -> Vec<(FileUUID, Vec<(Span, String)>)> {
+    let renames_struct_field = get_selected_object(linker, &linker.files[file_id], pos)
+        .and_then(|info| info.refers_to(linker))
+        .is_some_and(|refers_to| matches!(refers_to, RefersTo::StructField(..)));
+
+    gather_all_references_across_all_files(linker, file_id, pos)
+        .into_iter()
+        .map(|(file_id, spans)| {
+            let file = &linker.files[file_id];
+            let shorthands = struct_literal_shorthands(linker, file);
+            let edits = spans
+                .into_iter()
+                .map(|span| {
+                    let new_text = if shorthands.contains(&span) {
+                        let old_name = &file.file_text[span];
+                        if renames_struct_field {
+                            format!("{new_name}: {old_name}")
+                        } else {
+                            format!("{old_name}: {new_name}")
+                        }
+                    } else {
+                        new_name.to_owned()
+                    };
+                    (span, new_text)
+                })
+                .collect();
+            (file_id, edits)
+        })
+        .collect()
 }
 
 fn assert_all_refs_of_correct_length(location: Span, refs: &[Span], linker: &Linker) {
