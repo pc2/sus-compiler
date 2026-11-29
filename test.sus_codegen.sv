@@ -43,6 +43,13 @@ typedef struct packed {
 	logic signed [4:0] im;
 } StructComplex_FROM_N16_TO_15;
 
+// StructVec #(T: type bool #(), N: 2)
+typedef struct packed {
+	logic [1:0] data;
+	logic [0:0] flags;
+	logic valid;
+} StructVec_T_type_bool_N_2;
+
 // StructVec #(T: type bool #(), N: 5)
 typedef struct packed {
 	logic [4:0] data;
@@ -4432,6 +4439,41 @@ assign bits[(_g0) * 4 +: 4] = value[_g0];
 end
 endgenerate
 endmodule // ToBits #(T: type StructComplex #(FROM: 0, TO: 4)[2])
+
+// StructInferTypeParam #()
+module StructInferTypeParam(
+	/* clock */ input clk,
+	input wire b,
+	output /*mux_wire*/ var StructVec_T_type_bool_N_2 o[0:1]
+);
+
+/*mux_wire*/ var StructVec_T_type_bool_N_2 v;
+(* shreg_extract = "no" *) /*latency*/ var StructVec_T_type_bool_N_2 r;
+/*mux_wire*/ var StructVec_T_type_bool_N_2 arr[0:1];
+/*latency*/ var StructVec_T_type_bool_N_2 _v_D1; always_ff @(posedge clk) begin _v_D1 <= v; end
+wire[1:0] _2;
+assign _2[0] = b;
+assign _2[1] = 1'b1;
+wire[0:0] _4;
+assign _4[0] = b;
+always_comb begin // combinatorial v
+	v.data = _2;
+	v.flags = _4;
+	v.valid = b;
+end
+always_ff @(posedge clk) begin // latency r
+	r <= v;
+end
+always_comb begin // combinatorial arr
+	arr[0] = _v_D1;
+	arr[1] = r;
+end
+always_comb begin // combinatorial o
+	for(int _v0 = 0; _v0 < 2; _v0 = _v0 + 1) begin
+o[_v0] = arr[_v0];
+end
+end
+endmodule // StructInferTypeParam #()
 
 // StructGenericUse #()
 module StructGenericUse(

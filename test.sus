@@ -1856,6 +1856,19 @@ module StructGenericUse {
 	o[0..5] = StructGenericParam(v)
 	o[5..] = [b, v.valid, v.flags[1]]
 }
+// The type parameter T of a struct type can be left out, it is inferred from what is assigned
+module StructInferTypeParam {
+	input bool b
+	StructVec #(T: type bool, N: 2) v
+	v.data = [b, true]
+	v.flags = [b]
+	v.valid = b
+	reg StructVec r = v
+	StructVec[2] arr
+	arr[0] = v
+	arr[1] = r
+	output StructVec[2] o = arr
+}
 module StructToBits {
 	input int #(FROM: 0, TO: 4) v
 	StructComplex #(FROM: 0, TO: 4)[2] cs

@@ -1413,12 +1413,17 @@ impl<'l> TypeCheckingContext<'l> {
                         _ => {}
                     }
                 }
-                Instruction::Declaration(decl) => self.finalize_abstract_type(
-                    &decl.name,
-                    &decl.typ,
-                    decl.name_span,
-                    report_errors,
-                ),
+                Instruction::Declaration(decl) => {
+                    self.finalize_abstract_type(
+                        &decl.name,
+                        &decl.typ,
+                        decl.name_span,
+                        report_errors,
+                    );
+                    // decl.typ was cloned from the template args stored in the written type. If those are inferred, they must be resolved too, since instantiation reads them.
+                    // Any failure here is already reported on decl.typ
+                    self.finalize_written_type(&decl.typ_expr, false);
+                }
                 // TODO Submodule domains may not be crossed either?
                 Instruction::SubModule(sm) => {
                     self.finalize_global_ref(&sm.module_ref, report_errors);
@@ -1461,6 +1466,21 @@ impl<'l> TypeCheckingContext<'l> {
                 }
                 TemplateKind::Value(()) => {}
             }
+            // Written type arguments like `FIFO#(T: type S)` contain their own global refs, whose inferred parameters instantiation reads as well.
+            // Any failure here is already reported on `arg` above
+            if let Some(wr_arg) = global_ref.get_type_arg_for(template_id) {
+                self.finalize_written_type(wr_arg, false);
+            }
+        }
+    }
+
+    fn finalize_written_type(&self, wr_typ: &'l WrittenType, report_errors: bool) {
+        match wr_typ {
+            WrittenType::Named(global_ref) => self.finalize_global_ref(global_ref, report_errors),
+            WrittenType::Array(_, arr_box) => {
+                self.finalize_written_type(&arr_box.0, report_errors);
+            }
+            WrittenType::Error(_) | WrittenType::TemplateVariable(_, _) => {}
         }
     }
 
