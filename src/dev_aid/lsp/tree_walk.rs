@@ -324,6 +324,9 @@ fn gather_all_references_in_global(
             ref_locations.push(info.span);
         }
     });
+    let mut local_args = Vec::new();
+    gather_local_args_in_global(linker, obj_id, &mut local_args);
+    remove_shorthand_duplicates(&mut ref_locations, &local_args);
     check_for_duplicate_spans(&linker.files, &ref_locations);
     ref_locations
 }
@@ -341,6 +344,7 @@ fn gather_references_in_file(
             ref_locations.push(info.span);
         }
     });
+    remove_shorthand_duplicates(&mut ref_locations, &gather_local_args(linker, file_data));
     ref_locations
 }
 
@@ -398,63 +402,203 @@ pub fn gather_all_references_across_all_files(
     ref_locations
 }
 
-/// The name spans of the shorthand fields of struct literals (`MyStruct {field}`) in this file.
-/// Such a name is both the struct field, and a read of the local variable of the same name.
-fn struct_literal_shorthands(linker: &Linker, file: &FileData) -> Vec<Span> {
-    let mut result = Vec::new();
-    for global in &file.associated_values {
-        let link_info = &linker.globals[*global];
-        for (_, inst) in &link_info.instructions {
-            if let Instruction::Expression(Expression {
-                source: ExpressionSource::StructLiteral { fields, .. },
-                ..
-            }) = inst
-            {
-                for field in fields {
-                    if link_info.instructions[field.value].get_span() == field.name_span {
-                        result.push(field.name_span);
-                    }
+/// A template argument or struct literal field to which a local variable is passed: `#(N: M)`, `#(T: type U)`, `MyStruct {field: x}`.
+///
+/// If the parameter or field and the local variable have the same name, it can be written as a shorthand, where one identifier names both:
+/// - `#(N)` is `#(N: N)`
+/// - `#(T)` is `#(T: type T)`
+/// - `MyStruct {field}` is `MyStruct {field: field}`
+#[derive(Debug, Clone, Copy)]
+struct LocalArg<'linker> {
+    name_span: Span,
+    /// Equal to `name_span` for a shorthand
+    value_span: Span,
+    /// The template parameter or struct field
+    name_refers_to: Option<RefersTo<'linker>>,
+    /// The local variable that is passed
+    value_refers_to: Option<RefersTo<'linker>>,
+    /// Written out, a type argument needs the `type` keyword
+    is_type: bool,
+}
+
+impl LocalArg<'_> {
+    fn is_shorthand(&self) -> bool {
+        self.name_span == self.value_span
+    }
+}
+
+fn gather_local_args_in_global<'linker>(
+    linker: &'linker Linker,
+    global: GlobalUUID,
+    result: &mut Vec<LocalArg<'linker>>,
+) {
+    let link_info = &linker.globals[global];
+    let refers_to = |span: Span, kind: LocationKind<'linker>| {
+        LocationInfo {
+            span,
+            kind,
+            in_global: Some(global),
+        }
+        .refers_to(linker)
+    };
+    // The span and referent of `expr` if it is just the name of a local variable
+    let read_of_local = |expr: FlatID| match &link_info.instructions[expr] {
+        Instruction::Expression(Expression {
+            source: ExpressionSource::WireRef(wire_ref),
+            span,
+            ..
+        }) if matches!(wire_ref.root, WireReferenceRoot::LocalDecl(_))
+            && wire_ref.path.is_empty()
+            && *span == wire_ref.root_span =>
+        {
+            Some((
+                wire_ref.root_span,
+                refers_to(
+                    wire_ref.root_span,
+                    LocationKind::WireRefRoot(&wire_ref.root),
+                ),
+            ))
+        }
+        _ => None,
+    };
+
+    visit_all_in_module(linker, global, &mut |info| {
+        let LocationKind::UsedTemplateArg { written_arg, .. } = info.kind else {
+            return;
+        };
+        let (value, is_type) = match &written_arg.kind {
+            Some(TemplateKind::Value(expr)) => (read_of_local(*expr), false),
+            Some(TemplateKind::Type(WrittenType::TemplateVariable(span, template_id))) => (
+                Some((
+                    *span,
+                    refers_to(*span, LocationKind::TypeTemplateParam(global, *template_id)),
+                )),
+                true,
+            ),
+            Some(TemplateKind::Type(_)) | None => (None, false),
+        };
+        // The value must be all of the argument, not a part of it, such as in `#(N: (M))`
+        if let Some((value_span, value_refers_to)) = value
+            && value_span == written_arg.value_span
+        {
+            result.push(LocalArg {
+                name_span: info.span,
+                value_span,
+                name_refers_to: info.refers_to(linker),
+                value_refers_to,
+                is_type,
+            });
+        }
+    });
+
+    for (_, inst) in &link_info.instructions {
+        if let Instruction::Expression(Expression {
+            source: ExpressionSource::StructLiteral { fields, .. },
+            ..
+        }) = inst
+        {
+            for field in fields {
+                if let Some((value_span, value_refers_to)) = read_of_local(field.value) {
+                    let name_refers_to = refers_to(
+                        field.name_span,
+                        LocationKind::Field {
+                            name: &field.name,
+                            name_span: field.name_span,
+                            refers_to: field.refers_to.get(),
+                            in_wire_ref: None,
+                        },
+                    );
+                    result.push(LocalArg {
+                        name_span: field.name_span,
+                        value_span,
+                        name_refers_to,
+                        value_refers_to,
+                        is_type: false,
+                    });
                 }
             }
         }
     }
+}
+
+fn gather_local_args<'linker>(
+    linker: &'linker Linker,
+    file: &'linker FileData,
+) -> Vec<LocalArg<'linker>> {
+    let mut result = Vec::new();
+    for global in &file.associated_values {
+        gather_local_args_in_global(linker, *global, &mut result);
+    }
     result
+}
+
+/// When both sides of a shorthand [LocalArg] refer to the same object, like `Rec #(N)` inside of `Rec`, its span is found twice.
+fn remove_shorthand_duplicates(refs: &mut Vec<Span>, local_args: &[LocalArg]) {
+    refs.sort();
+    refs.dedup_by(|a, b| {
+        a == b
+            && local_args
+                .iter()
+                .any(|arg| arg.is_shorthand() && arg.name_span == *a)
+    });
 }
 
 /// The edits to rename the object at `pos` to `new_name`, across all files.
 ///
-/// Shorthand struct literal fields `MyStruct {name}` are expanded, such that they keep referring to both the field and the local variable.
+/// When only one side of a [LocalArg] is renamed, a shorthand is written out, such that it keeps referring to both the parameter or field, and the local variable.
+/// Conversely, if the rename gives both sides the same name, it becomes a shorthand.
 pub fn gather_rename_edits(
     linker: &Linker,
     file_id: FileUUID,
     pos: usize,
     new_name: &str,
 ) -> Vec<(FileUUID, Vec<(Span, String)>)> {
-    let renames_struct_field = get_selected_object(linker, &linker.files[file_id], pos)
-        .and_then(|info| info.refers_to(linker))
-        .is_some_and(|refers_to| matches!(refers_to, RefersTo::StructField(..)));
+    let renamed = get_selected_object(linker, &linker.files[file_id], pos)
+        .and_then(|info| info.refers_to(linker));
 
     gather_all_references_across_all_files(linker, file_id, pos)
         .into_iter()
         .map(|(file_id, spans)| {
             let file = &linker.files[file_id];
-            let shorthands = struct_literal_shorthands(linker, file);
-            let edits = spans
-                .into_iter()
-                .map(|span| {
-                    let new_text = if shorthands.contains(&span) {
-                        let old_name = &file.file_text[span];
-                        if renames_struct_field {
-                            format!("{new_name}: {old_name}")
-                        } else {
-                            format!("{old_name}: {new_name}")
-                        }
-                    } else {
-                        new_name.to_owned()
-                    };
-                    (span, new_text)
-                })
+            let mut edits: Vec<(Span, String)> = spans
+                .iter()
+                .map(|span| (*span, new_name.to_owned()))
                 .collect();
+
+            for arg in gather_local_args(linker, file) {
+                if arg.name_refers_to == arg.value_refers_to {
+                    continue; // Renaming changes both sides
+                }
+                let name_renamed = arg.name_refers_to == renamed;
+                let value_renamed = arg.value_refers_to == renamed;
+                if !name_renamed && !value_renamed {
+                    continue;
+                }
+                let name = if name_renamed {
+                    new_name
+                } else {
+                    &file.file_text[arg.name_span]
+                };
+                let value = if value_renamed {
+                    new_name
+                } else {
+                    &file.file_text[arg.value_span]
+                };
+
+                if arg.is_shorthand() {
+                    if name != value {
+                        let type_kw = if arg.is_type { "type " } else { "" };
+                        let edit = edits.iter_mut().find(|e| e.0 == arg.name_span).unwrap();
+                        edit.1 = format!("{name}: {type_kw}{value}");
+                    }
+                } else if name == value {
+                    edits.retain(|e| e.0 != arg.name_span && e.0 != arg.value_span);
+                    edits.push((
+                        Span::new_overarching(arg.name_span, arg.value_span),
+                        new_name.to_owned(),
+                    ));
+                }
+            }
             (file_id, edits)
         })
         .collect()
