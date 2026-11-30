@@ -687,14 +687,17 @@ impl<'linker, 'fns> TreeWalker<'linker, 'fns> {
             in_global,
         });
         for arg in template_args {
-            self.visit(LocationInfo {
-                span: arg.name_span,
-                kind: LocationKind::UsedTemplateArg {
-                    written_arg: arg,
-                    in_global_ref: global_ref,
-                },
-                in_global,
-            });
+            // The `FROM` and `TO` of the bounds shorthand `int#(0..10)` are not written in the source, so there is no name to point at
+            if arg.name_span.size() != 0 {
+                self.visit(LocationInfo {
+                    span: arg.name_span,
+                    kind: LocationKind::UsedTemplateArg {
+                        written_arg: arg,
+                        in_global_ref: global_ref,
+                    },
+                    in_global,
+                });
+            }
             match &arg.kind {
                 Some(TemplateKind::Type(wr_typ)) => {
                     self.walk_type(parent, link_info, wr_typ);
