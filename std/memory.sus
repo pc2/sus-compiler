@@ -1,7 +1,10 @@
 
-module ROM #(T, int DEPTH, T[DEPTH] DATA) {
-    action read : int#(0..DEPTH) index'0 -> T output_data'1 {
-        reg output_data = DATA[index]
+/// Read-Only Memory, containing `DATA`.
+///
+/// `READ_LATENCY` is the number of cycles from `read` to `output_data`. 
+module ROM #(T, int DEPTH, T[DEPTH] DATA, int READ_LATENCY = 1) {
+    action read : int#(0..DEPTH) index'0 -> T output_data'READ_LATENCY {
+        reg(READ_LATENCY) output_data = DATA[index]
     }
 }
 
@@ -9,7 +12,9 @@ module ROM #(T, int DEPTH, T[DEPTH] DATA) {
 ///
 /// The write port and read port are fully independent.
 /// The RAM has a write-after-read policy, so when writing and reading to the same address in the same cycle, the old value is returned. 
-module RAM #(T, int DEPTH) {
+///
+/// `READ_LATENCY` is the number of cycles from `read` to `read_data`. 
+module RAM #(T, int DEPTH, int READ_LATENCY = 1) {
     gen int T_WIDTH = sizeof#(T)
 
     state bool[T_WIDTH][DEPTH] mem
@@ -20,8 +25,8 @@ module RAM #(T, int DEPTH) {
 	}
 
     domain r_dom
-	action read'0: int#(0..DEPTH) read_addr'0 -> T read_data'1 {
-        reg bool[T_WIDTH] mem_read = mem[read_addr]
+	action read'0: int#(0..DEPTH) read_addr'0 -> T read_data'READ_LATENCY {
+        reg(READ_LATENCY) bool[T_WIDTH] mem_read = mem[read_addr]
         read_data = FromBits(mem_read)
 	}
 }
@@ -33,7 +38,9 @@ module RAM #(T, int DEPTH) {
 /// It is an error to call both `write_a` and `read_a` at the same time, as well as `write_b` and `read_b`. 
 ///
 /// When writing with both `write_a` and `write_b` to the same address at the same time, `write_b` takes prescedence. 
-module DPRAM #(T, int DEPTH) {
+///
+/// `READ_LATENCY_A` is the number of cycles from `read_a` to `read_data_a`, `READ_LATENCY_B` from `read_b` to `read_data_b`. 
+module DPRAM #(T, int DEPTH, int READ_LATENCY_A = 1, int READ_LATENCY_B = 1) {
     gen int T_WIDTH = sizeof#(T)
 
     state bool[T_WIDTH][DEPTH] mem
@@ -49,7 +56,7 @@ module DPRAM #(T, int DEPTH) {
 		do_write_a = true
         write_bits_a = ToBits(write_data_a)
 	}
-	action read_a'0: int#(0..DEPTH) read_addr_a'0 -> T read_data_a'1 {
+	action read_a'0: int#(0..DEPTH) read_addr_a'0 -> T read_data_a'READ_LATENCY_A {
         addr_a = read_addr_a
         do_read_a = true
         read_data_a = FromBits(read_bits_a)
@@ -57,7 +64,7 @@ module DPRAM #(T, int DEPTH) {
     when do_write_a {
         mem[addr_a] = write_bits_a
     } else when do_read_a {
-        reg read_bits_a = mem[addr_a]
+        reg(READ_LATENCY_A) read_bits_a = mem[addr_a]
     }
 
     domain dom_b
@@ -71,7 +78,7 @@ module DPRAM #(T, int DEPTH) {
 		do_write_b = true
         write_bits_b = ToBits(write_data_b)
 	}
-	action read_b'0: int#(0..DEPTH) read_addr_b'0 -> T read_data_b'1 {
+	action read_b'0: int#(0..DEPTH) read_addr_b'0 -> T read_data_b'READ_LATENCY_B {
         addr_b = read_addr_b
         do_read_b = true
         read_data_b = FromBits(read_bits_b)
@@ -79,11 +86,12 @@ module DPRAM #(T, int DEPTH) {
     when do_write_b {
         mem[addr_b] = write_bits_b
     } else when do_read_b {
-        reg read_bits_b = mem[addr_b]
+        reg(READ_LATENCY_B) read_bits_b = mem[addr_b]
     }
 }
 
-module RAM_Unbalanced #(ElemT, int DEPTH, int WRITE_SIZE, int READ_SIZE) {
+/// `READ_LATENCY` is the number of cycles from `read` to `read_data`. 
+module RAM_Unbalanced #(ElemT, int DEPTH, int WRITE_SIZE, int READ_SIZE, int READ_LATENCY = 1) {
     assert#(C: DEPTH mod WRITE_SIZE == 0)
     assert#(C: DEPTH mod READ_SIZE == 0)
     if READ_SIZE < WRITE_SIZE {
@@ -121,10 +129,10 @@ module RAM_Unbalanced #(ElemT, int DEPTH, int WRITE_SIZE, int READ_SIZE) {
 	}
 
     domain r_dom
-	action read'0: int#(0..DEPTH / READ_SIZE) read_addr'0 -> ElemT[READ_SIZE] read_data'1 {
+	action read'0: int#(0..DEPTH / READ_SIZE) read_addr'0 -> ElemT[READ_SIZE] read_data'READ_LATENCY {
         int selected_read_segment = read_addr mod NUM_READ_SEGMENTS
         int#(0..MEMORY_DEPTH) read_row = read_addr / NUM_READ_SEGMENTS
-        reg bool[MEMORY_WIDTH] rd_data = mem[read_row]
+        reg(READ_LATENCY) bool[MEMORY_WIDTH] rd_data = mem[read_row]
         bool[READ_WIDTH][NUM_READ_SEGMENTS] segments
         for int RD_SEGMENT in 0..NUM_READ_SEGMENTS {
             segments[RD_SEGMENT] = rd_data[RD_SEGMENT*..READ_WIDTH]
