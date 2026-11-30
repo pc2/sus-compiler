@@ -83,6 +83,11 @@ lsp = ["lsp-server", "lsp-types", "crossbeam-channel", "serde_json", "serde"]
 # codegen = ["calyx-ir", "calyx-opt", "calyx-backend"]
 # codegen = ["moore-circt-sys", "moore-circt"]
 
+# Crash test for the LSP: cargo run --example lsp_sweep -- test.sus test_old.sus test_latencies.sus
+[[example]]
+name = "lsp_sweep"
+required-features = ["lsp"]
+
 [profile.release]
 debug = true
 

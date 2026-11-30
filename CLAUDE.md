@@ -47,6 +47,16 @@ git diff test.sus_errors.txt test.sus_codegen.sv   # inspect before committing
 
 CI also requires stdout to be empty during that run.
 
+### LSP sweep (for LSP changes)
+
+`examples/lsp_sweep.rs` is a crash test for the LSP. It builds the compiler (`cargo build`), starts it as LSP server, opens the given files like an editor does, and sends hover, definition, documentHighlight, references, rename and completion at the start and end of every semantic token. It checks only for crashes, not any functionality. 
+
+```sh
+cargo run --example lsp_sweep -- test.sus test_old.sus test_latencies.sus
+```
+
+It prints `<file> ok: N positions` per file, or `CRASH at <file>:<line>:<col> <request>` with the panic lines of the server's stderr, and exits 1. A full run over the three regression files takes about 4 minutes; it is not run in CI. Run it after changing `src/dev_aid/lsp/`, or after adding syntax or `Instruction`/global kinds that `tree_walk.rs` has to visit. When it finds a crash, pass only the offending file to get there faster.
+
 ### Hardware simulation tests
 
 `tests/*/run.sh` compile a `.sus` file and run a Vivado simulation (`sim.tcl`). They need Vivado on PATH and are not run in CI.

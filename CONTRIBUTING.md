@@ -42,6 +42,15 @@ This can be done by simply re-running
 ```
 Afterwards, inspect the changes to [test.sus_output.txt](./test.sus_output.txt) and [test.sus_errors.txt](./test.sus_errors.txt) before committing. 
 
+## LSP changes
+The LSP has to cope with a request at any position in any file, including files that don't compile. [examples/lsp_sweep.rs](examples/lsp_sweep.rs) tests this by brute force: it builds the compiler and starts it as LSP server, opens the given files like an editor would, and sends a hover, definition, documentHighlight, references, rename and completion request at the start and end of every semantic token. 
+```sh
+cargo run --example lsp_sweep -- test.sus test_old.sus test_latencies.sus
+```
+The arguments are the files to sweep. If a request kills the server it prints `CRASH at <file>:<line>:<column> <request>` together with the panic message, and exits with code 1. It only checks that the LSP doesn't crash, not that its answers are correct. 
+
+The sweep over the three test files takes a few minutes and is not part of CI, so run it yourself after changing the LSP ([src/dev_aid/lsp](src/dev_aid/lsp)), or after adding new syntax that the LSP has to walk over. 
+
 ## Debugging
 See [https://sus-lang.org/docs/compiler/debug.html](https://sus-lang.org/docs/compiler/debug.html).
 
