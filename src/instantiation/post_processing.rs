@@ -114,6 +114,13 @@ fn finalize_partial_bounds(path: &mut [RealWirePathElem], mut typ: &ConcreteType
             RealWirePathElem::PartSelect { .. } => {
                 typ = &typ.unwrap_array().0;
             }
+            RealWirePathElem::Field { field, .. } => {
+                // This also runs on modules with errors, so the struct's parameters may not have been known
+                let Some(instance) = typ.unwrap_struct_instance_cache().get() else {
+                    return;
+                };
+                typ = &instance.fields[*field].typ;
+            }
             RealWirePathElem::Slice { bounds, .. } => {
                 // TODO: #88: Variable base arrays, that's why this is part here
                 let (new_typ, sz) = typ.unwrap_array();

@@ -1,3 +1,62 @@
+// StructComplex #(FROM: 0, TO: 4)
+typedef struct packed {
+	logic [1:0] re;
+	logic [1:0] im;
+} StructComplex_FROM_0_TO_4;
+
+// StructComplex #(FROM: -8, TO: 8)
+typedef struct packed {
+	logic signed [3:0] re;
+	logic signed [3:0] im;
+} StructComplex_FROM_N8_TO_8;
+
+// StructVec #(T: type int #(FROM: 0, TO: 16), N: 4)
+typedef struct packed {
+	logic [3:0][3:0] data;
+	logic [1:0] flags;
+	logic valid;
+} StructVec_T_type_int_FROM_0_TO_16_N_4;
+
+// StructNested #()
+typedef struct packed {
+	StructComplex_FROM_N8_TO_8 c;
+	StructVec_T_type_int_FROM_0_TO_16_N_4 v;
+} StructNested;
+
+// StructZeroSizedFields #()
+typedef struct packed {
+	// (zero sized) z
+	logic b;
+	logic [1:0][1:0] zs;
+} StructZeroSizedFields;
+
+// StructKeywordFields #()
+typedef struct packed {
+	logic logic_1;
+	logic wire_1;
+	logic x;
+} StructKeywordFields;
+
+// StructComplex #(FROM: -16, TO: 15)
+typedef struct packed {
+	logic signed [4:0] re;
+	logic signed [4:0] im;
+} StructComplex_FROM_N16_TO_15;
+
+// StructVec #(T: type bool #(), N: 2)
+typedef struct packed {
+	logic [1:0] data;
+	logic [0:0] flags;
+	logic valid;
+} StructVec_T_type_bool_N_2;
+
+// StructVec #(T: type bool #(), N: 5)
+typedef struct packed {
+	logic [4:0] data;
+	logic [1:0] flags;
+	logic valid;
+} StructVec_T_type_bool_N_5;
+
 // latency_path_many_ports #()
 module latency_path_many_ports(
 	/* clock */ input clk,
@@ -4096,6 +4155,581 @@ always_ff @(posedge clk) begin // latency mul1
 	mul1 <= _6;
 end
 endmodule // example_md #()
+
+// StructLiteralInCondition #()
+module StructLiteralInCondition(
+	/* clock */ input clk,
+	input wire b,
+	output /*mux_wire*/ logic a
+);
+
+wire StructComplex_FROM_0_TO_4 _4;
+assign _4.re = 1'd1;
+assign _4.im = 2'd2;
+wire StructComplex_FROM_0_TO_4 _7;
+assign _7.re = 1'd1;
+assign _7.im = 2'd2;
+wire _8;
+assign _8 = _4 == _7;
+always_comb begin // combinatorial a
+	a = b;
+	if(_8) a = 1'b1;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	a = a;
+end
+endmodule // StructLiteralInCondition #()
+
+// StructLiteralUse #()
+module StructLiteralUse(
+	/* clock */ input clk,
+	input wire signed[3:0] x,
+	input wire[3:0] data[0:3],
+	input wire cond,
+	output /*mux_wire*/ logic signed[6:0] o,
+	output /*mux_wire*/ logic o2
+);
+
+genvar _g0;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 c;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 d;
+/*mux_wire*/ logic[1:0] flags;
+/*mux_wire*/ var StructNested n;
+/*state*/ var StructNested st;
+/*mux_wire*/ var StructZeroSizedFields z;
+// (zero sized) az
+/*mux_wire*/ var StructKeywordFields k;
+/*mux_wire*/ var StructExtern e;
+(* shreg_extract = "no" *) /*latency*/ var StructComplex_FROM_N16_TO_15 sum;
+wire StructComplex_FROM_N8_TO_8 _3;
+assign _3.re = x;
+assign _3.im = 2'd3;
+wire StructComplex_FROM_N8_TO_8 _6;
+assign _6.re = 1'sh1 /* -1 */;
+assign _6.im = x;
+wire _9;
+assign _9 = ~cond;
+wire[1:0] _10;
+assign _10[0] = cond;
+assign _10[1] = _9;
+wire StructComplex_FROM_N8_TO_8 _13;
+assign _13.re = 1'd1;
+assign _13.im = 2'd2;
+wire StructVec_T_type_int_FROM_0_TO_16_N_4 _17;
+generate
+for(_g0 = 0; _g0 < 4; _g0 = _g0 + 1) begin
+assign _17.data[_g0] = data[_g0];
+end
+endgenerate
+assign _17.flags = flags;
+assign _17.valid = cond;
+wire StructNested _18;
+assign _18.c = _13;
+assign _18.v = _17;
+/*mux_wire*/ logic[3:0] _StructLiteralGeneric_data[0:3];
+wire StructVec_T_type_int_FROM_0_TO_16_N_4 _StructLiteralGeneric_v;
+wire StructNested _22;
+assign _22.c = c;
+assign _22.v = _StructLiteralGeneric_v;
+localparam[1:0] _25[0:1] = '{2'd3, 2'd3};
+wire StructZeroSizedFields _26;
+assign _26.b = cond;
+generate
+for(_g0 = 0; _g0 < 2; _g0 = _g0 + 1) begin
+assign _26.zs[_g0] = _25[_g0];
+end
+endgenerate
+// (zero sized) _28
+wire _30 = z.b;
+// (zero sized) _31
+wire _33;
+assign _33 = 1'd0 == 1'd0;
+wire StructKeywordFields _34;
+assign _34.logic_1 = cond;
+assign _34.wire_1 = _30;
+assign _34.x = _33;
+wire[7:0] _36;
+assign _36[0] = cond;
+assign _36[1] = cond;
+assign _36[2] = cond;
+assign _36[3] = cond;
+assign _36[4] = cond;
+assign _36[5] = cond;
+assign _36[6] = cond;
+assign _36[7] = cond;
+wire[3:0] _37 = data[0];
+wire StructExtern _38;
+assign _38.data = _36;
+assign _38.cnt = _37;
+wire signed[3:0] _39 = st.c.re;
+wire signed[3:0] _40 = d.im;
+wire StructComplex_FROM_N8_TO_8 _41;
+assign _41.re = _39;
+assign _41.im = _40;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 _StructComplexAdd_a;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 _StructComplexAdd_b;
+wire StructComplex_FROM_N16_TO_15 _StructComplexAdd_sum;
+wire signed[4:0] _43 = sum.re;
+wire[3:0] _44 = n.v.data[1];
+/*latency*/ logic[3:0] __44_D1; always_ff @(posedge clk) begin __44_D1 <= _44; end
+wire signed[5:0] _45;
+assign _45 = _43 + $signed({1'b0, __44_D1});
+wire[3:0] _46 = e.cnt;
+/*latency*/ logic[3:0] __46_D1; always_ff @(posedge clk) begin __46_D1 <= _46; end
+wire signed[6:0] _47;
+assign _47 = _45 + $signed({1'b0, __46_D1});
+wire StructComplex_FROM_N8_TO_8 _51;
+assign _51.re = 1'd1;
+assign _51.im = 1'd1;
+wire _52;
+assign _52 = c == _51;
+wire _53 = st.v.valid;
+wire _54;
+assign _54 = _52 & _53;
+wire _55 = k.logic_1;
+wire _56;
+assign _56 = _54 & _55;
+wire _57 = k.wire_1;
+wire _58;
+assign _58 = _56 & _57;
+wire _59 = k.x;
+wire _60;
+assign _60 = _58 & _59;
+StructLiteralGeneric_T_type_int_FROM_0_TO_16_N_4 StructLiteralGeneric(
+	.clk(clk),
+	.data(_StructLiteralGeneric_data),
+	.v(_StructLiteralGeneric_v)
+);
+StructComplexAdd StructComplexAdd(
+	.clk(clk),
+	.a(_StructComplexAdd_a),
+	.b(_StructComplexAdd_b),
+	.sum(_StructComplexAdd_sum)
+);
+always_comb begin // combinatorial o
+	o = _47;
+end
+always_comb begin // combinatorial o2
+	o2 = _60;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o2 = o2;
+end
+always_comb begin // combinatorial c
+	c = _3;
+end
+always_comb begin // combinatorial d
+	d = _6;
+end
+always_comb begin // combinatorial flags
+	flags = _10;
+end
+always_comb begin // combinatorial n
+	n = _18;
+end
+always_ff @(posedge clk) begin // state st
+	if(cond) st <= _22;
+end
+always_comb begin // combinatorial _StructLiteralGeneric_data
+	for(int _v0 = 0; _v0 < 4; _v0 = _v0 + 1) begin
+_StructLiteralGeneric_data[_v0] = data[_v0];
+end
+end
+always_comb begin // combinatorial z
+	z = _26;
+end
+always_comb begin // combinatorial k
+	k = _34;
+end
+always_comb begin // combinatorial e
+	e = _38;
+end
+always_ff @(posedge clk) begin // latency sum
+	sum <= _StructComplexAdd_sum;
+end
+always_comb begin // combinatorial _StructComplexAdd_a
+	_StructComplexAdd_a = _41;
+end
+always_comb begin // combinatorial _StructComplexAdd_b
+	_StructComplexAdd_b = c;
+end
+endmodule // StructLiteralUse #()
+
+// StructLiteralGeneric #(T: type int #(FROM: 0, TO: 16), N: 4)
+module StructLiteralGeneric_T_type_int_FROM_0_TO_16_N_4(
+	/* clock */ input clk,
+	input wire[3:0] data[0:3],
+	output /*mux_wire*/ var StructVec_T_type_int_FROM_0_TO_16_N_4 v
+);
+
+genvar _g0;
+localparam[1:0] _2 = 2'b00;
+wire StructVec_T_type_int_FROM_0_TO_16_N_4 _3;
+generate
+for(_g0 = 0; _g0 < 4; _g0 = _g0 + 1) begin
+assign _3.data[_g0] = data[_g0];
+end
+endgenerate
+assign _3.flags = _2;
+assign _3.valid = 1'b1;
+always_comb begin // combinatorial v
+	v = _3;
+end
+endmodule // StructLiteralGeneric #(T: type int #(FROM: 0, TO: 16), N: 4)
+
+// StructFieldNeverWritten #()
+module StructFieldNeverWritten(
+	/* clock */ input clk,
+	input wire[1:0] v,
+	output /*mux_wire*/ logic[1:0] o
+);
+
+/*mux_wire*/ var StructComplex_FROM_0_TO_4 a;
+wire[1:0] _2 = a.im;
+always_comb begin // combinatorial a
+	// Combinatorial wires are not defined when not valid. This is just so that the synthesis tool doesn't generate latches
+	a = 'x;
+	a.re = v;
+end
+always_comb begin // combinatorial o
+	o = _2;
+end
+endmodule // StructFieldNeverWritten #()
+
+// StructToBits #()
+module StructToBits(
+	/* clock */ input clk,
+	input wire[1:0] v,
+	output /*mux_wire*/ logic[7:0] bits
+);
+
+/*mux_wire*/ var StructComplex_FROM_0_TO_4 cs[0:1];
+/*mux_wire*/ var StructComplex_FROM_0_TO_4 _ToBits_value[0:1];
+wire[7:0] _ToBits_bits;
+ToBits_T_type_StructComplex_FROM_0_TO_4_2 ToBits(
+	.clk(clk),
+	.value(_ToBits_value),
+	.bits(_ToBits_bits)
+);
+always_comb begin // combinatorial cs
+	cs[0].re = 1'd1;
+	cs[0].im = v;
+	cs[1].re = 2'd3;
+	cs[1].im = 1'd0;
+end
+always_comb begin // combinatorial bits
+	bits = _ToBits_bits;
+end
+always_comb begin // combinatorial _ToBits_value
+	for(int _v0 = 0; _v0 < 2; _v0 = _v0 + 1) begin
+_ToBits_value[_v0] = cs[_v0];
+end
+end
+endmodule // StructToBits #()
+
+// ToBits #(T: type StructComplex #(FROM: 0, TO: 4)[2])
+module ToBits_T_type_StructComplex_FROM_0_TO_4_2(
+	/* clock */ input clk,
+	input wire StructComplex_FROM_0_TO_4 value[0:1],
+	output /*mux_wire*/ logic[7:0] bits
+);
+
+genvar _g0;
+generate
+for(_g0 = 0; _g0 < 2; _g0 = _g0 + 1) begin
+assign bits[(_g0) * 4 +: 4] = value[_g0];
+end
+endgenerate
+endmodule // ToBits #(T: type StructComplex #(FROM: 0, TO: 4)[2])
+
+// StructInferTypeParam #()
+module StructInferTypeParam(
+	/* clock */ input clk,
+	input wire b,
+	output /*mux_wire*/ var StructVec_T_type_bool_N_2 o[0:1]
+);
+
+/*mux_wire*/ var StructVec_T_type_bool_N_2 v;
+(* shreg_extract = "no" *) /*latency*/ var StructVec_T_type_bool_N_2 r;
+/*mux_wire*/ var StructVec_T_type_bool_N_2 arr[0:1];
+/*latency*/ var StructVec_T_type_bool_N_2 _v_D1; always_ff @(posedge clk) begin _v_D1 <= v; end
+wire[1:0] _2;
+assign _2[0] = b;
+assign _2[1] = 1'b1;
+wire[0:0] _4;
+assign _4[0] = b;
+always_comb begin // combinatorial v
+	v.data = _2;
+	v.flags = _4;
+	v.valid = b;
+end
+always_ff @(posedge clk) begin // latency r
+	r <= v;
+end
+always_comb begin // combinatorial arr
+	arr[0] = _v_D1;
+	arr[1] = r;
+end
+always_comb begin // combinatorial o
+	for(int _v0 = 0; _v0 < 2; _v0 = _v0 + 1) begin
+o[_v0] = arr[_v0];
+end
+end
+endmodule // StructInferTypeParam #()
+
+// StructGenericUse #()
+module StructGenericUse(
+	/* clock */ input clk,
+	input wire b,
+	output /*mux_wire*/ logic[7:0] o
+);
+
+/*mux_wire*/ var StructVec_T_type_bool_N_5 v;
+wire[4:0] _2;
+assign _2[0] = 1'b1;
+assign _2[1] = 1'b0;
+assign _2[2] = b;
+assign _2[3] = 1'b0;
+assign _2[4] = 1'b0;
+wire[1:0] _5;
+assign _5[0] = b;
+assign _5[1] = b;
+/*mux_wire*/ var StructVec_T_type_bool_N_5 _StructGenericParam_v;
+wire[4:0] _StructGenericParam_o;
+wire _9 = v.valid;
+wire _10 = v.flags[1];
+wire[2:0] _11;
+assign _11[0] = b;
+assign _11[1] = _9;
+assign _11[2] = _10;
+StructGenericParam_N_5 StructGenericParam(
+	.clk(clk),
+	.v(_StructGenericParam_v),
+	.o(_StructGenericParam_o)
+);
+always_comb begin // combinatorial v
+	v.data = _2;
+	v.flags = _5;
+	v.valid = b;
+end
+always_comb begin // combinatorial o
+	for(int _v0 = 0; _v0 < 5; _v0 = _v0 + 1) begin
+o[_v0] = _StructGenericParam_o[_v0];
+end
+	for(int _v0 = 0; _v0 < 3; _v0 = _v0 + 1) begin
+o[5 + _v0] = _11[_v0];
+end
+end
+always_comb begin // combinatorial _StructGenericParam_v
+	_StructGenericParam_v = v;
+end
+endmodule // StructGenericUse #()
+
+// StructGenericParam #(N: 5)
+module StructGenericParam_N_5(
+	/* clock */ input clk,
+	input wire StructVec_T_type_bool_N_5 v,
+	output /*mux_wire*/ logic[4:0] o
+);
+
+wire[4:0] _1 = v.data;
+always_comb begin // combinatorial o
+	o = _1;
+end
+endmodule // StructGenericParam #(N: 5)
+
+// StructExternUse #()
+module StructExternUse(
+	/* clock */ input clk,
+	input wire StructExtern e,
+	output /*mux_wire*/ logic[3:0] o
+);
+
+wire[3:0] _1 = e.cnt;
+always_comb begin // combinatorial o
+	o = _1;
+end
+endmodule // StructExternUse #()
+
+// StructKeywords #()
+module StructKeywords(
+	/* clock */ input clk,
+	input wire StructKeywordFields z,
+	output /*mux_wire*/ logic o
+);
+
+wire _1 = z.logic_1;
+wire _2 = z.wire_1;
+wire _3;
+assign _3 = _1 & _2;
+always_comb begin // combinatorial o
+	o = _3;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+endmodule // StructKeywords #()
+
+// StructZeroSized #()
+module StructZeroSized(
+	/* clock */ input clk,
+	input wire StructZeroSizedFields z,
+	// (zero sized) input az_in
+	output /*mux_wire*/ var StructZeroSizedFields o,
+	// (zero sized) output az
+	output /*mux_wire*/ logic[1:0] zz
+);
+
+genvar _g0;
+/*mux_wire*/ var StructZeroSizedFields z2;
+// (zero sized) _3
+wire _4 = z.b;
+wire[1:0] _5[0:1];
+generate
+for(_g0 = 0; _g0 < 2; _g0 = _g0 + 1) begin
+assign _5[_g0] = z.zs[_g0];
+end
+endgenerate
+// (zero sized) _6
+wire[1:0] _7 = z.zs[1];
+wire[1:0] _8;
+assign _8 = 1'd0 + _7;
+always_comb begin // combinatorial o
+	o = z;
+end
+always_comb begin // combinatorial zz
+	zz = _8;
+end
+always_comb begin // combinatorial z2
+	z2.b = _4;
+	for(int _v0 = 0; _v0 < 2; _v0 = _v0 + 1) begin
+z2.zs[_v0] = _5[_v0];
+end
+end
+endmodule // StructZeroSized #()
+
+// StructUse #()
+module StructUse(
+	/* clock */ input clk,
+	input wire signed[3:0] x,
+	input wire[3:0] idx_in,
+	input wire cond,
+	output /*mux_wire*/ logic signed[5:0] o,
+	output /*mux_wire*/ logic o2
+);
+
+genvar _g0;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 c;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 d;
+(* shreg_extract = "no" *) /*latency*/ var StructComplex_FROM_N16_TO_15 sum;
+/*mux_wire*/ var StructNested n;
+/*mux_wire*/ logic[3:0] data_copy[0:3];
+/*state*/ var StructNested st;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 arr[0:2];
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 _StructComplexAdd_a;
+/*mux_wire*/ var StructComplex_FROM_N8_TO_8 _StructComplexAdd_b;
+wire StructComplex_FROM_N16_TO_15 _StructComplexAdd_sum;
+wire signed[4:0] _6 = sum.re;
+wire signed[4:0] _7 = sum.im;
+wire signed[5:0] _8;
+assign _8 = _6 + _7;
+localparam[1:0] _14 = 2'b01;
+wire[3:0] _16[0:3];
+generate
+for(_g0 = 0; _g0 < 4; _g0 = _g0 + 1) begin
+assign _16[_g0] = n.v.data[_g0];
+end
+endgenerate
+wire[1:0] _21;
+assign _21 = idx_in % 3'd4;
+wire signed[3:0] _26 = st.c.im;
+wire[1:0] _29;
+assign _29 = idx_in % 2'd3;
+wire StructComplex_FROM_N8_TO_8 _30 = arr[_29];
+wire _32;
+assign _32 = _30 == c;
+wire _33 = st.v.valid;
+wire _34;
+assign _34 = _32 & _33;
+wire[3:0] _35 = data_copy[1];
+wire _37;
+assign _37 = _35 == 2'd2;
+wire _38;
+assign _38 = _34 & _37;
+StructComplexAdd StructComplexAdd(
+	.clk(clk),
+	.a(_StructComplexAdd_a),
+	.b(_StructComplexAdd_b),
+	.sum(_StructComplexAdd_sum)
+);
+always_comb begin // combinatorial o
+	o = _8;
+end
+always_comb begin // combinatorial o2
+	o2 = _38;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o2 = o2;
+end
+always_comb begin // combinatorial c
+	c.re = x;
+	c.im = 2'd3;
+end
+always_comb begin // combinatorial d
+	d = c;
+end
+always_ff @(posedge clk) begin // latency sum
+	sum <= _StructComplexAdd_sum;
+end
+always_comb begin // combinatorial _StructComplexAdd_a
+	_StructComplexAdd_a = c;
+end
+always_comb begin // combinatorial _StructComplexAdd_b
+	_StructComplexAdd_b = d;
+end
+always_comb begin // combinatorial n
+	n.c = c;
+	n.v.data[0] = 1'd1;
+	n.v.data[1] = 2'd2;
+	n.v.data[2] = idx_in;
+	n.v.data[3] = 3'd4;
+	n.v.flags = _14;
+	n.v.valid = cond;
+end
+always_comb begin // combinatorial data_copy
+	for(int _v0 = 0; _v0 < 4; _v0 = _v0 + 1) begin
+data_copy[_v0] = _16[_v0];
+end
+end
+always_ff @(posedge clk) begin // state st
+	if(cond) st <= n;
+	if(cond) st.v.data[_21] <= 3'd7;
+end
+always_comb begin // combinatorial arr
+	arr[0] = c;
+	arr[1] = d;
+	arr[2].re = 1'd1;
+	arr[2].im = _26;
+end
+endmodule // StructUse #()
+
+// StructComplexAdd #()
+module StructComplexAdd(
+	/* clock */ input clk,
+	input wire StructComplex_FROM_N8_TO_8 a,
+	input wire StructComplex_FROM_N8_TO_8 b,
+	output /*mux_wire*/ var StructComplex_FROM_N16_TO_15 sum
+);
+
+wire signed[3:0] _1 = a.re;
+wire signed[3:0] _2 = b.re;
+wire signed[4:0] _3;
+assign _3 = _1 + _2;
+wire signed[3:0] _4 = a.im;
+wire signed[3:0] _5 = b.im;
+wire signed[4:0] _6;
+assign _6 = _4 + _5;
+always_comb begin // combinatorial sum
+	sum.re = _3;
+	sum.im = _6;
+end
+endmodule // StructComplexAdd #()
 
 // AnnotationTop #()
 module AnnotationTop(

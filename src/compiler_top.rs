@@ -13,7 +13,7 @@ use crate::config::EarlyExitUpTo;
 use crate::linker::checkpoint::{
     AFTER_FLATTEN_CP, AFTER_INITIAL_PARSE_CP, AFTER_LINTS_CP, AFTER_TYPE_CHECK_CP,
 };
-use crate::linker::{GlobalObj, UniqueFileID};
+use crate::linker::{GlobalObj, IsExtern, UniqueFileID};
 use crate::typing::concrete_type::ConcreteGlobalReference;
 
 use sus_proc_macro::{get_builtin_const, get_builtin_type};
@@ -339,6 +339,21 @@ impl Linker {
                         top_instantiation_errors
                             .push(format!("Cannot instantiate {md_name} due to errors"));
                     }
+                }
+            }
+            // Structs are otherwise only instantiated when used. Instantiate these too, such that their errors are always reported
+            for (id, typ) in &self.globals.types {
+                if typ.link_info.parameters.is_empty()
+                    && typ.link_info.is_extern != IsExtern::Builtin
+                {
+                    let _ = self.instantiator.instantiate_struct(
+                        &self.globals,
+                        &self.files,
+                        ConcreteGlobalReference {
+                            id,
+                            template_args: FlatAlloc::new(),
+                        },
+                    );
                 }
             }
         } else {

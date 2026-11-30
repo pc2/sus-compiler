@@ -344,24 +344,9 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
                         Some(NamedLocal::TemplateType(t)) => Some(TemplateKind::Type(
                             WrittenType::TemplateVariable(name_span, t),
                         )),
-                        Some(NamedLocal::Declaration(decl_id)) => {
-                            let wire_read_id =
-                                self.instructions.alloc(Instruction::Expression(Expression {
-                                    parent_condition: self.current_parent_condition,
-                                    output: ExpressionOutput::SubExpression(
-                                        AbstractRankedType::UNKNOWN,
-                                    ),
-                                    span: name_span,
-                                    clock_domain: ClockDomain::UNKNOWN,
-                                    source: ExpressionSource::WireRef(WireReference {
-                                        root: WireReferenceRoot::LocalDecl(decl_id),
-                                        root_span: name_span,
-                                        output_typ: AbstractRankedType::UNKNOWN,
-                                        path: Vec::new(),
-                                    }),
-                                }));
-                            Some(TemplateKind::Value(wire_read_id))
-                        }
+                        Some(NamedLocal::Declaration(decl_id)) => Some(TemplateKind::Value(
+                            self.alloc_local_decl_read(decl_id, name_span),
+                        )),
                         Some(other) => {
                             let error_text = format!("{name} does not name a Type or a Value");
                             self.report_conflict(name_span, &error_text, other);
@@ -1096,6 +1081,84 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
         }))
     }
 
+    /// A read of the local variable `decl_id`, for shorthands where a name stands for the variable of that name (`#(N)`, `MyStruct {field}`)
+    fn alloc_local_decl_read(&mut self, decl_id: FlatID, name_span: Span) -> FlatID {
+        self.alloc_subexpr(
+            ExpressionSource::WireRef(WireReference {
+                root: WireReferenceRoot::LocalDecl(decl_id),
+                root_span: name_span,
+                output_typ: AbstractRankedType::UNKNOWN,
+                path: Vec::new(),
+            }),
+            name_span,
+        )
+    }
+
+    /// `name: value`, or the shorthand `name` for `name: name`
+    fn flatten_struct_literal_field(&mut self, cursor: &mut Cursor<'c>) -> StructLiteralField {
+        cursor.go_down(kind!("struct_literal_field"), |cursor| {
+            let (name_span, name) = cursor.field_span(field!("name"), kind!("identifier"));
+
+            let value = if cursor.optional_field(field!("value")) {
+                self.flatten_subexpr(cursor)
+            } else {
+                match self.local_variable_context.get_declaration_for(name) {
+                    Some(NamedLocal::Declaration(decl_id)) => {
+                        self.alloc_local_decl_read(decl_id, name_span)
+                    }
+                    Some(other) => {
+                        let error_text = format!("{name} does not name a local variable");
+                        self.report_conflict(name_span, &error_text, other);
+                        self.new_error_subexpr(name_span)
+                    }
+                    None => {
+                        self.errors.error(
+                            name_span,
+                            format!("No local variable named '{name}' to initialize this field with. Give the field a value with `{name}: value`"),
+                        );
+                        self.new_error_subexpr(name_span)
+                    }
+                }
+            };
+
+            StructLiteralField {
+                name: name.to_owned(),
+                name_span,
+                value,
+                refers_to: OnceCell::new(),
+            }
+        })
+    }
+
+    fn flatten_struct_literal(&mut self, cursor: &mut Cursor<'c>) -> ExpressionSource {
+        let expr_span = cursor.span();
+        cursor.go_down(kind!("struct_literal"), |cursor| {
+            cursor.field(field!("name"));
+            let struct_typ = self.flatten_type(cursor);
+
+            cursor.field(field!("fields"));
+            let fields = cursor.collect_list(kind!("struct_literal_fields"), |cursor| {
+                self.flatten_struct_literal_field(cursor)
+            });
+
+            match struct_typ {
+                WrittenType::Named(struct_ref) => {
+                    ExpressionSource::StructLiteral { struct_ref, fields }
+                }
+                WrittenType::TemplateVariable(name_span, _) => {
+                    self.errors.error(
+                        name_span,
+                        "Struct literals require a struct. A template type has no known fields",
+                    );
+                    ExpressionSource::WireRef(self.new_error(expr_span))
+                }
+                // Error already reported by [Self::flatten_type]
+                WrittenType::Error(_) => ExpressionSource::WireRef(self.new_error(expr_span)),
+                WrittenType::Array(_, _) => unreachable!("The name is a template_global"),
+            }
+        })
+    }
+
     fn flatten_assign_to_expr(&mut self, writes: Vec<WriteTo>, cursor: &mut Cursor<'c>) {
         let (source, span) = self.flatten_expr_source(cursor);
         self.alloc_expr_with_output(source, span, writes);
@@ -1380,6 +1443,7 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
                     });
                 ExpressionSource::ArrayConstruct { elements, default }
             }
+            kind!("struct_literal") => self.flatten_struct_literal(cursor),
             _other => ExpressionSource::WireRef(self.flatten_wire_reference(cursor)),
         };
         (source, expr_span)
@@ -1513,6 +1577,13 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
                 self.errors.error(
                     expr_span,
                     "array literals are not allowed within a wire reference",
+                );
+                self.new_error(expr_span)
+            }
+            kind!("struct_literal") => {
+                self.errors.error(
+                    expr_span,
+                    "struct literals are not allowed within a wire reference",
                 );
                 self.new_error(expr_span)
             }

@@ -16,9 +16,9 @@ use crate::{
     linker::{FileData, GlobalUUID},
 };
 
-const NUM_INTERFACE_DISTINGUISHERS: u32 = 5;
-const TOKEN_TYPES: [SemanticTokenType; 8] = [
-    SemanticTokenType::VARIABLE, // These are all for distinguishing interfaces
+const NUM_CLOCK_DISTINGUISHERS: u32 = 5;
+const TOKEN_TYPES: [SemanticTokenType; 9] = [
+    SemanticTokenType::VARIABLE, // These are all for distinguishing clocks
     SemanticTokenType::STRING,
     SemanticTokenType::NUMBER,
     SemanticTokenType::REGEXP,
@@ -26,6 +26,7 @@ const TOKEN_TYPES: [SemanticTokenType; 8] = [
     SemanticTokenType::ENUM_MEMBER,
     SemanticTokenType::FUNCTION,
     SemanticTokenType::TYPE,
+    SemanticTokenType::PROPERTY,
 ];
 
 fn get_semantic_token_type_from_ide_token(tok: IDEIdentifierType) -> u32 {
@@ -33,11 +34,12 @@ fn get_semantic_token_type_from_ide_token(tok: IDEIdentifierType) -> u32 {
         IDEIdentifierType::Local {
             is_state: _,
             domain: interface,
-        } => interface % NUM_INTERFACE_DISTINGUISHERS,
-        IDEIdentifierType::Generative => NUM_INTERFACE_DISTINGUISHERS, // ENUM_MEMBER
-        IDEIdentifierType::Constant => NUM_INTERFACE_DISTINGUISHERS,   // ENUM_MEMBER
-        IDEIdentifierType::Interface => NUM_INTERFACE_DISTINGUISHERS + 1, // FUNCTION
-        IDEIdentifierType::Type => NUM_INTERFACE_DISTINGUISHERS + 2,   // TYPE
+        } => interface % NUM_CLOCK_DISTINGUISHERS,
+        IDEIdentifierType::Generative => NUM_CLOCK_DISTINGUISHERS, // ENUM_MEMBER
+        IDEIdentifierType::Constant => NUM_CLOCK_DISTINGUISHERS,   // ENUM_MEMBER
+        IDEIdentifierType::Interface => NUM_CLOCK_DISTINGUISHERS + 1, // FUNCTION
+        IDEIdentifierType::Type => NUM_CLOCK_DISTINGUISHERS + 2,   // TYPE
+        IDEIdentifierType::StructField => NUM_CLOCK_DISTINGUISHERS + 3, // PROPERTY
     }
 }
 
@@ -73,9 +75,18 @@ pub fn semantic_token_capabilities() -> SemanticTokensServerCapabilities {
 
 fn convert_to_semantic_tokens(
     file_data: &FileData,
-    ide_tokens: &mut [(Span, IDEIdentifierType)],
+    ide_tokens: &mut Vec<(Span, IDEIdentifierType)>,
 ) -> Vec<SemanticToken> {
     ide_tokens.sort_by_key(|a| a.0);
+    // A span can be visited twice, like the shorthand `MyStruct {field}`, which is both the struct field and a read of the local variable.
+    // Like [tree_walk::get_selected_object], the last visited (most specific) one wins.
+    ide_tokens.dedup_by(|later, earlier| {
+        let same_span = later.0 == earlier.0;
+        if same_span {
+            *earlier = *later;
+        }
+        same_span
+    });
 
     let mut cursor = Position {
         line: 0,
@@ -121,6 +132,7 @@ enum IDEIdentifierType {
     Type,
     Interface,
     Constant,
+    StructField,
 }
 
 impl IDEIdentifierType {
@@ -173,6 +185,7 @@ fn walk_name_color(file: &FileData, linker: &Linker) -> Vec<(Span, IDEIdentifier
                         FieldDeclKind::Action(_decl_id) => IDEIdentifierType::Interface,
                     }
                 }
+                RefersTo::StructField(..) => IDEIdentifierType::StructField,
                 RefersTo::Parameter(_, parameter, _) => match &parameter.kind {
                     TemplateKind::Type(_) => IDEIdentifierType::Type,
                     TemplateKind::Value(_) => IDEIdentifierType::Generative,

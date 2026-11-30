@@ -260,6 +260,16 @@ impl WireReference {
                                     write!(f, "({md_name}:?)")?;
                                 }
                             }
+                            Some(PathElemRefersTo::StructField(typ_id, field_id)) => {
+                                let typ = &globals[*typ_id];
+                                let typ_name = typ.link_info.display_full_name();
+                                if let Some(field_id) = field_id {
+                                    let field_name = &typ.fields[*field_id].name;
+                                    write!(f, "({typ_name}:{field_name})")?;
+                                } else {
+                                    write!(f, "({typ_name}:?)")?;
+                                }
+                            }
                             None => write!(f, "?")?,
                         }
                     }
@@ -298,7 +308,7 @@ impl WireReference {
 impl ConcreteType {
     pub fn display<'a>(&'a self, globals: &'a LinkerGlobals) -> impl Display + 'a {
         from_fn(move |f| match self {
-            ConcreteType::Named(global_ref) => {
+            ConcreteType::Named { global_ref, .. } => {
                 // Avoid ambiguity: call display() directly on ConcreteGlobalReference
                 ConcreteGlobalReference::display(global_ref, globals).fmt(f)
             }
@@ -946,6 +956,13 @@ impl LinkInfo {
                             }
                             write!(f, "]")?;
                         }
+                        ExpressionSource::StructLiteral { struct_ref, fields } => {
+                            let struct_name = &globals.types[struct_ref.id].link_info.name;
+                            let fields = display_join(", ", fields, |f, field| {
+                                write!(f, "{}: {:?}", field.name, field.value)
+                            });
+                            write!(f, "{struct_name} {{{fields}}}")?;
+                        }
                         ExpressionSource::Literal(value) => {
                             write!(f, "literal {value}")?;
                         }
@@ -1281,6 +1298,9 @@ impl ModuleTypingContext<'_> {
                         let from = self.name(*from_wire);
                         write!(f, "[{from}{kind}{width}]")?;
                     }
+                    RealWirePathElem::Field { field, .. } => {
+                        write!(f, ".{field:?}")?;
+                    }
                 }
             }
             Ok(())
@@ -1401,6 +1421,12 @@ impl ModuleTypingContext<'_> {
                         write!(f, "{sep}{} ...", self.name(*default))?;
                     }
                     write!(f, "]")?;
+                }
+                RealWireDataSource::ConstructStruct { fields } => {
+                    let s = display_join(", ", fields.iter(), |f, (_, item)| {
+                        write!(f, "{}", self.name(*item))
+                    });
+                    writeln!(f, " = {{{s}}}")?;
                 }
                 RealWireDataSource::Constant { value } => writeln!(f, " = {value}")?,
             }

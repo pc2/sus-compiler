@@ -14,6 +14,7 @@ use crate::{
     errors::ErrorInfo,
     errors::ErrorInfoObject,
     linker::GlobalUUID,
+    linker::IsExtern,
     linker::passes::{LocalOrRemoteParentModule, RemoteDeclaration, RemoteFn},
     to_string::display_join,
     typing::abstract_type::{
@@ -98,8 +99,12 @@ impl<'l> TypeCheckingContext<'l> {
                     decl.typ
                         .set_initial(self.written_to_abstract_type(&decl.typ_expr));
                 }
-                Instruction::Expression(_)
-                | Instruction::Action(_)
+                Instruction::Expression(expr) => {
+                    if let ExpressionSource::StructLiteral { struct_ref, .. } = &expr.source {
+                        self.initialize_global_ref(struct_ref);
+                    }
+                }
+                Instruction::Action(_)
                 | Instruction::IfStatement(_)
                 | Instruction::ForStatement(_) => {}
             }
@@ -158,7 +163,7 @@ impl<'l> TypeCheckingContext<'l> {
                     name_span,
                     refers_to,
                 } => {
-                    // Once we do struct fields this will need to become a delayed_constraint, but not today.
+                    // No delayed constraint needed: Wire reference roots get their type from a written type, so the type we're walking is always known here
                     walking_typ = self.walk_field_access(walking_typ, name, name_span, refers_to);
                 }
                 WireReferencePathElement::ArrayAccess { idx, bracket_span } => {
@@ -202,7 +207,6 @@ impl<'l> TypeCheckingContext<'l> {
     ) -> AbstractRankedType {
         let Ok(Some(inner)) = self.unifier.try_resolve(&mut walking_typ.inner) else {
             // Was already UNKNOWN, don't report more errors
-            // Could be that it was an UNKNOWN that we could resolve with delayed constraints. Not necessary now, but will be for TODO STRUCTS
             return AbstractRankedType::UNKNOWN;
         };
         match inner.deref() {
@@ -220,8 +224,42 @@ impl<'l> TypeCheckingContext<'l> {
                 AbstractRankedType::UNKNOWN
             }
             AbstractInnerType::Named(_) => {
-                self.errors.todo(*name_span, "Structs");
-                AbstractRankedType::UNKNOWN // todo!("Structs")
+                // Convert to 'l
+                let inner: &'l UniCell<AbstractInnerType> = self
+                    .typ_alloc
+                    .alloc(UniCell::new(inner.into_owned(&self.unifier)));
+                let_unwrap!(AbstractInnerType::Named(typ_ref), inner.unwrap());
+                let typ = self.globals.get_type(typ_ref.id);
+
+                let is_single_struct = matches!(
+                    self.unifier.try_resolve(&mut walking_typ.rank),
+                    Ok(Some(rank)) if matches!(rank.deref(), PeanoType::Zero)
+                );
+                if !is_single_struct {
+                    self.errors.error(
+                        *name_span,
+                        format!("Arrays must be indexed down to a single struct before accessing the field '{field_name}'"),
+                    );
+                    return AbstractRankedType::UNKNOWN;
+                }
+
+                let field = typ.fields.find(|_, field| field.name == field_name);
+
+                refers_to
+                    .set(PathElemRefersTo::StructField(typ_ref.id, field))
+                    .unwrap();
+
+                let Some(field_id) = field else {
+                    self.no_such_struct_field_error(typ, field_name, *name_span);
+                    return AbstractRankedType::UNKNOWN;
+                };
+
+                RemoteDeclaration::new(
+                    &typ.link_info,
+                    typ.fields[field_id].declaration_instruction,
+                    Some(&typ_ref.template_arg_types),
+                )
+                .get_local_type(self)
             }
             // TODO "subinterfaces"
             AbstractInnerType::SubModule(_) => {
@@ -317,6 +355,106 @@ impl<'l> TypeCheckingContext<'l> {
         let idx_expr = self.instructions[expr_id].unwrap_subexpression();
 
         self.unify_type_report_error(idx_expr.typ, &INT_SCALAR, idx_expr.span, "array index");
+    }
+
+    fn no_such_struct_field_error(&self, typ: &StructType, field_name: &str, name_span: Span) {
+        let typ_name = &typ.link_info.name;
+        let field_names = display_join(", ", typ.fields.iter(), |f, (_, v)| {
+            write!(f, "'{}'", v.name)
+        });
+        self.errors
+            .error(
+                name_span,
+                format!(
+                    "No such field '{field_name}' on {typ_name}. Available fields are {field_names}"
+                ),
+            )
+            .info_obj(&typ.link_info);
+    }
+
+    /// A struct literal must give every field of the struct exactly once
+    fn typecheck_struct_literal_fields(
+        &self,
+        struct_ref: &'l GlobalReference<TypeUUID>,
+        fields: &'l [StructLiteralField],
+    ) {
+        let typ = self.globals.get_type(struct_ref.id);
+        if typ.link_info.is_extern == IsExtern::Builtin {
+            self.errors.error(
+                struct_ref.name_span,
+                format!(
+                    "'{}' is not a struct, so it cannot be constructed with a struct literal",
+                    typ.link_info.name
+                ),
+            );
+            for field in fields {
+                field
+                    .refers_to
+                    .set(PathElemRefersTo::StructField(struct_ref.id, None))
+                    .unwrap();
+            }
+            return;
+        }
+        let template_arg_types = struct_ref.template_arg_types.get().unwrap();
+
+        for (field_idx, field) in fields.iter().enumerate() {
+            let field_id = typ.fields.find(|_, f| f.name == field.name);
+            field
+                .refers_to
+                .set(PathElemRefersTo::StructField(struct_ref.id, field_id))
+                .unwrap();
+            let Some(field_id) = field_id else {
+                self.no_such_struct_field_error(typ, &field.name, field.name_span);
+                continue;
+            };
+            if let Some(first) = fields[..field_idx].iter().find(|f| f.name == field.name) {
+                self.errors
+                    .error(
+                        field.name_span,
+                        format!("The field '{}' is given more than once", field.name),
+                    )
+                    .info(first.name_span, "First given here");
+            }
+
+            let field_decl = RemoteDeclaration::new(
+                &typ.link_info,
+                typ.fields[field_id].declaration_instruction,
+                Some(template_arg_types),
+            );
+            let value = self.instructions[field.value].unwrap_subexpression();
+            self.set_type_report_error(
+                value.typ,
+                field_decl.get_local_type(self),
+                value.span,
+                || {
+                    (
+                        "struct field".to_string(),
+                        vec![field_decl.make_info().unwrap()],
+                    )
+                },
+            );
+        }
+
+        let missing_fields: Vec<&StructField> = typ
+            .fields
+            .iter()
+            .map(|(_, f)| f)
+            .filter(|f| fields.iter().all(|given| given.name != f.name))
+            .collect();
+        if !missing_fields.is_empty() {
+            let missing_names = display_join(", ", missing_fields.iter(), |f, v| {
+                write!(f, "'{}'", v.name)
+            });
+            self.errors
+                .error(
+                    struct_ref.name_span,
+                    format!(
+                        "Missing fields in this literal of {}: {missing_names}",
+                        typ.link_info.name
+                    ),
+                )
+                .info_obj(&typ.link_info);
+        }
     }
 
     fn typecheck_global_ref<ID: Copy + Into<GlobalUUID>>(
@@ -556,6 +694,10 @@ impl<'l> TypeCheckingContext<'l> {
                 Some(PathElemRefersTo::Field(_, Some(field))) => Some(*field),
                 // Already reported by typecheck_wire_reference
                 Some(PathElemRefersTo::Field(_, None)) | None => None,
+                Some(PathElemRefersTo::StructField(_, _)) => {
+                    not_an_interface();
+                    None
+                }
             },
             _ => {
                 not_an_interface();
@@ -732,6 +874,11 @@ impl<'l> TypeCheckingContext<'l> {
                 };
                 arr_elem_typ.rank_up()
             }
+            ExpressionSource::StructLiteral { struct_ref, fields } => {
+                self.typecheck_global_ref(struct_ref);
+                self.typecheck_struct_literal_fields(struct_ref, fields);
+                AbstractInnerType::Named(self.make_global_ref_types(struct_ref)).scalar()
+            }
             ExpressionSource::Literal(value) => match value {
                 Value::Bool(_) => BOOL_SCALAR,
                 Value::Float(_) => FLOAT_SCALAR,
@@ -811,6 +958,7 @@ impl<'l> TypeCheckingContext<'l> {
             | ExpressionSource::UnaryOp { .. }
             | ExpressionSource::BinaryOp { .. }
             | ExpressionSource::ArrayConstruct { .. }
+            | ExpressionSource::StructLiteral { .. }
             | ExpressionSource::Literal(..) => {
                 let expr_out_typ = self.typecheck_single_output_expr(expr);
                 if let Some(first_write) = multi_write.first() {
@@ -1259,15 +1407,23 @@ impl<'l> TypeCheckingContext<'l> {
                             let _ = self.unifier.fully_substitute(rank);
                             // No need to report incomplete peano error, as one of the ports would have reported it
                         }
+                        ExpressionSource::StructLiteral { struct_ref, .. } => {
+                            self.finalize_global_ref(struct_ref, report_errors);
+                        }
                         _ => {}
                     }
                 }
-                Instruction::Declaration(decl) => self.finalize_abstract_type(
-                    &decl.name,
-                    &decl.typ,
-                    decl.name_span,
-                    report_errors,
-                ),
+                Instruction::Declaration(decl) => {
+                    self.finalize_abstract_type(
+                        &decl.name,
+                        &decl.typ,
+                        decl.name_span,
+                        report_errors,
+                    );
+                    // decl.typ was cloned from the template args stored in the written type. If those are inferred, they must be resolved too, since instantiation reads them.
+                    // Any failure here is already reported on decl.typ
+                    self.finalize_written_type(&decl.typ_expr, false);
+                }
                 // TODO Submodule domains may not be crossed either?
                 Instruction::SubModule(sm) => {
                     self.finalize_global_ref(&sm.module_ref, report_errors);
@@ -1310,6 +1466,21 @@ impl<'l> TypeCheckingContext<'l> {
                 }
                 TemplateKind::Value(()) => {}
             }
+            // Written type arguments like `FIFO#(T: type S)` contain their own global refs, whose inferred parameters instantiation reads as well.
+            // Any failure here is already reported on `arg` above
+            if let Some(wr_arg) = global_ref.get_type_arg_for(template_id) {
+                self.finalize_written_type(wr_arg, false);
+            }
+        }
+    }
+
+    fn finalize_written_type(&self, wr_typ: &'l WrittenType, report_errors: bool) {
+        match wr_typ {
+            WrittenType::Named(global_ref) => self.finalize_global_ref(global_ref, report_errors),
+            WrittenType::Array(_, arr_box) => {
+                self.finalize_written_type(&arr_box.0, report_errors);
+            }
+            WrittenType::Error(_) | WrittenType::TemplateVariable(_, _) => {}
         }
     }
 

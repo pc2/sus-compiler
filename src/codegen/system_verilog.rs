@@ -15,8 +15,8 @@ use crate::{
         BinaryOperator, ClockVisibility, Direction, Module, PartSelectKind, UnaryOperator,
     },
     instantiation::{
-        Attribute, InstantiatedModule, InstantiatedPort, IsPort, MultiplexerSource, RealWire,
-        RealWireDataSource, RealWirePathElem,
+        Attribute, InstantiatedModule, InstantiatedPort, InstantiatedStruct, IsPort,
+        MultiplexerSource, RealWire, RealWireDataSource, RealWirePathElem,
     },
     latency::{AbsLat, RegisterPlacement},
     linker::{IsExtern, LinkInfo},
@@ -47,6 +47,31 @@ pub fn generate_systemverilog(instance: &InstantiatedModule, linker: &Linker) ->
     });
 
     ctx.program_text
+}
+
+/// Generates the type definition for a struct. Structs are defined outside of modules, so all modules can use them.
+///
+/// ```Verilog
+/// typedef struct packed {
+///     logic signed [3:0] re;
+///     logic [2:0][7:0] data;
+/// } Complex_FROM_N8_TO_8;
+/// ```
+///
+/// Zero-sized fields are not supported by SystemVerilog, therefore we don't generate them. For the same reason, zero-sized structs should not be passed to this function.
+pub fn generate_struct_typedef(instance: &InstantiatedStruct) -> String {
+    assert!(!instance.is_extern);
+    let mut result = format!("// {}\ntypedef struct packed {{\n", instance.name);
+    for (_, field) in &instance.fields {
+        if field.typ.is_zero_sized() {
+            writeln!(result, "\t// (zero sized) {}", field.sv_name).unwrap();
+        } else {
+            let decl = field.typ.codegen_packed_declaration(&field.sv_name);
+            writeln!(result, "\t{decl};").unwrap();
+        }
+    }
+    writeln!(result, "}} {};\n", instance.mangled_name).unwrap();
+    result
 }
 
 pub fn generate_testbench_stub(instance: &InstantiatedModule, linker: &Linker) -> String {
@@ -215,9 +240,10 @@ impl<'g> CodeGenerationContext<'g> {
             let attributes = super::patches::patch_explicit_reg_no_srl(is_explicit_reg);
 
             let clk_name = &self.instance.clocks[w.clock].name;
+            let var_kw = w.typ.variable_keyword();
             writeln!(
                 self.program_text,
-                "{indent}/*latency*/ {attributes}logic{to_decl}; always_ff @(posedge {clk_name}) begin {to} <= {from}; end"
+                "{indent}/*latency*/ {attributes}{var_kw}{to_decl}; always_ff @(posedge {clk_name}) begin {to} <= {from}; end"
             ).unwrap();
         }
         Ok(())
@@ -273,7 +299,7 @@ impl<'g> CodeGenerationContext<'g> {
         }
     }
 
-    /// Generates code to walk arrays (and in the future structs)
+    /// Generates code to walk arrays, down to the elements that are packed bit vectors (which includes structs)
     ///
     /// `int[3][7] a`
     ///
@@ -303,8 +329,8 @@ impl<'g> CodeGenerationContext<'g> {
                 operation(&path, fundamental_size)
             } else {
                 match typ {
-                    ConcreteType::Named(_) => {
-                        todo!("Structs");
+                    ConcreteType::Named { .. } => {
+                        unreachable!("Builtin types and structs are packed");
                     }
                     ConcreteType::Array(arr_box) => {
                         let (new_typ, sz) = arr_box.deref();
@@ -486,6 +512,14 @@ impl<'g> CodeGenerationContext<'g> {
                     typ = arr_content;
                     source_path.push(PathElem::Array {
                         idx: idx.to_string(),
+                    });
+                }
+                RealWirePathElem::Field { field, .. } => {
+                    let field_instance = &typ.unwrap_struct_instance().fields[*field];
+                    typ = &field_instance.typ;
+                    source_path.push(PathElem::Field {
+                        field: *field,
+                        sv_name: field_instance.sv_name.clone(),
                     });
                 }
                 RealWirePathElem::PartSelect {
@@ -698,6 +732,7 @@ impl<'g> CodeGenerationContext<'g> {
                 if matches!(op, BinaryOperator::Equals | BinaryOperator::NotEquals) {
                     let wire_or_reg =
                         if equality_requires_always_comb(left.typ.walk_rank(rank.len())) {
+                            // The output is a bool or array of bools, never a struct
                             "logic"
                         } else {
                             wire_or_reg
@@ -869,6 +904,32 @@ impl<'g> CodeGenerationContext<'g> {
                     });
                 }
             }
+            RealWireDataSource::ConstructStruct { fields } => {
+                writeln!(self.program_text, "{wire_or_reg}{output_decl};").unwrap();
+
+                let instance = w.typ.unwrap_struct_instance();
+                for (field, field_wire, field_instance) in zip_eq(fields, &instance.fields) {
+                    if field_instance.typ.is_zero_sized() {
+                        // Zero-sized struct fields are not generated
+                        continue;
+                    }
+                    let field_wire = &self.instance.wires[*field_wire];
+                    field_wire.get_span(&self.md.link_info).debug();
+                    let field_wire_name = self.wire_name(field_wire, w.absolute_latency);
+
+                    let field_path = [PathElem::Field {
+                        field,
+                        sv_name: field_instance.sv_name.clone(),
+                    }];
+                    self.in_generate(|slf| {
+                        slf.foreach_for_copy_unpacked(&field_wire.typ, false, |path, _| {
+                            let field_wire_with_path = field_wire_name.with_path(path);
+                            let output_with_path = output_name.with_paths([&field_path, path]);
+                            format!("assign {output_with_path} = {field_wire_with_path};\n")
+                        })
+                    });
+                }
+            }
             RealWireDataSource::Multiplexer {
                 is_state,
                 sources: _,
@@ -881,17 +942,27 @@ impl<'g> CodeGenerationContext<'g> {
     }
 
     fn codegen_wire_or_reg(&self, wire_id: WireID) -> &'static str {
-        match &self.instance.wires[wire_id].source {
+        let w = &self.instance.wires[wire_id];
+        let is_struct = w.typ.variable_keyword() == "var";
+        match &w.source {
             RealWireDataSource::Multiplexer {
                 is_state: Some(_),
                 sources: _,
-            } => "/*state*/ logic",
+            } => {
+                if is_struct {
+                    "/*state*/ var"
+                } else {
+                    "/*state*/ logic"
+                }
+            }
             RealWireDataSource::Multiplexer {
                 is_state: None,
                 sources: _,
-            } => match self.registers.absorbed_regs[wire_id] {
-                Some(_) => "/*latency*/ logic",
-                None => "/*mux_wire*/ logic",
+            } => match (self.registers.absorbed_regs[wire_id], is_struct) {
+                (Some(_), false) => "/*latency*/ logic",
+                (Some(_), true) => "/*latency*/ var",
+                (None, false) => "/*mux_wire*/ logic",
+                (None, true) => "/*mux_wire*/ var",
             },
             RealWireDataSource::Constant { .. } => "localparam",
             _ => "wire", // Has to be "wire", because `logic[5:0] v = other_wire;` would *initialize* v to other_wire, so we need to use `wire`
@@ -1038,7 +1109,6 @@ impl<'g> CodeGenerationContext<'g> {
         let from = &self.instance.wires[s.from];
         from.get_span(&self.md.link_info).debug();
         let from_name = self.wire_name(from, computed_target_latency);
-        self.program_text.write_char('\t').unwrap();
         let mut if_stack = String::new();
         for cond in s.condition.iter() {
             let condition_wire = &self.instance.wires[cond.condition_wire];
@@ -1054,6 +1124,10 @@ impl<'g> CodeGenerationContext<'g> {
             computed_target_latency,
             true,
             |slf, source_path, target_path, copy_typ| {
+                if copy_typ.is_zero_sized() {
+                    // Zero-sized struct fields are not generated
+                    return String::new();
+                }
                 slf.foreach_for_copy_unpacked(copy_typ, true, |path, _| {
                     let output_with_path = output_name.with_paths([source_path, path]);
                     let from_with_path = from_name.with_paths([target_path, path]);
@@ -1061,7 +1135,9 @@ impl<'g> CodeGenerationContext<'g> {
                 })
             },
         );
-        self.program_text.write_str(&content).unwrap();
+        if !content.is_empty() {
+            write!(self.program_text, "\t{content}").unwrap();
+        }
     }
 
     fn write_multiplexers(&mut self) {
@@ -1137,7 +1213,8 @@ impl<'g> CodeGenerationContext<'g> {
                 | RealWireDataSource::UnaryOp { .. }
                 | RealWireDataSource::BinaryOp { .. }
                 | RealWireDataSource::Constant { .. }
-                | RealWireDataSource::ConstructArray { .. } => {}
+                | RealWireDataSource::ConstructArray { .. }
+                | RealWireDataSource::ConstructStruct { .. } => {}
             }
         }
     }
@@ -1329,12 +1406,13 @@ impl<'g> CodeGenerationContext<'g> {
                 port_connections.line(connection);
 
                 let parial_decl = port_wire.typ.codegen_declaration(port_wire_name);
+                let var_kw = port_wire.typ.variable_keyword();
                 let helpful_wire_info = port_wire.display_decl(&self.linker.globals);
                 let wire_clock_name = &self.instance.clocks[port_wire.clock].name;
                 match port.direction {
                     Direction::Input => writeln!(
                         self.program_text,
-                        "\t// {{{wire_clock_name}}} input {helpful_wire_info}\n\tlogic{parial_decl};"
+                        "\t// {{{wire_clock_name}}} input {helpful_wire_info}\n\t{var_kw}{parial_decl};"
                     )
                     .unwrap(),
                     Direction::Output => writeln!(
@@ -1392,8 +1470,9 @@ impl ConcreteType {
 
         from_fn(move |f| {
             match self {
-                ConcreteType::Named(global_ref) => match global_ref.id {
+                ConcreteType::Named { global_ref, .. } => match global_ref.id {
                     get_builtin_type!("int") => write!(f, "1'd0"),
+                    // Structs cannot be used inline, see [can_inline]
                     _ => unreachable!("Unknown zero-sized type {:?}", global_ref.id),
                 },
                 ConcreteType::Array(_) => unreachable!(
@@ -1425,7 +1504,10 @@ impl ConcreteType {
 
         loop {
             match typ {
-                ConcreteType::Named(content_typ) => match content_typ.id {
+                ConcreteType::Named {
+                    global_ref: content_typ,
+                    ..
+                } => match content_typ.id {
                     get_builtin_type!("int") => {
                         let bounds = content_typ.unwrap_int_bounds();
                         let bitwidth = bounds.bitwidth() - 1;
@@ -1442,19 +1524,101 @@ impl ConcreteType {
                     get_builtin_type!("double") => {
                         return format!("[63:0] {name}{array_string}");
                     }
-                    _ => todo!("Structs"),
+                    _struct => {
+                        let struct_name = &typ.unwrap_struct_instance().mangled_name;
+                        return format!(" {struct_name} {name}{array_string}");
+                    }
                 },
                 ConcreteType::Array(arr) => {
                     let (content_typ, size) = arr.deref();
                     let sz = size.unwrap_integer() - 1;
-                    if let ConcreteType::Named(ConcreteGlobalReference {
-                        id: get_builtin_type!("bool"),
+                    if let ConcreteType::Named {
+                        global_ref:
+                            ConcreteGlobalReference {
+                                id: get_builtin_type!("bool"),
+                                ..
+                            },
                         ..
-                    }) = content_typ
+                    } = content_typ
                     {
                         return format!("[{sz}:0] {name}{array_string}");
                     }
                     write!(array_string, "[0:{sz}]").unwrap();
+                    typ = content_typ;
+                }
+            }
+        }
+    }
+
+    /// The keyword to declare a variable of this type with.
+    ///
+    /// This is `logic` for everything but structs: `logic MyStruct v` is not valid SystemVerilog, `var MyStruct v` is.
+    fn variable_keyword(&self) -> &'static str {
+        let mut typ = self;
+        loop {
+            match typ {
+                ConcreteType::Named { instance, .. } => {
+                    return if instance.get().is_some() {
+                        "var"
+                    } else {
+                        "logic"
+                    };
+                }
+                ConcreteType::Array(arr) => typ = &arr.0,
+            }
+        }
+    }
+
+    /// Creates the declaration of a field of this type in a packed struct. See [generate_struct_typedef]
+    ///
+    /// Everything in a packed struct must itself be packed, so as opposed to [Self::codegen_declaration] arrays become packed dimensions:
+    /// For `int[15] myField` it creates `logic [14:0][31:0] myField`. Indexing these works the same as for unpacked arrays.
+    fn codegen_packed_declaration(&self, name: &str) -> String {
+        let mut typ = self;
+        let mut packed_dims = String::new();
+
+        loop {
+            match typ {
+                ConcreteType::Named {
+                    global_ref: content_typ,
+                    ..
+                } => match content_typ.id {
+                    get_builtin_type!("int") => {
+                        let bounds = content_typ.unwrap_int_bounds();
+                        let bitwidth = bounds.bitwidth() - 1;
+                        let signed = if bounds.from < &IBig::from(0) {
+                            " signed"
+                        } else {
+                            ""
+                        };
+                        return format!("logic{signed} {packed_dims}[{bitwidth}:0] {name}");
+                    }
+                    get_builtin_type!("bool") => {
+                        return if packed_dims.is_empty() {
+                            format!("logic {name}")
+                        } else {
+                            format!("logic {packed_dims} {name}")
+                        };
+                    }
+                    get_builtin_type!("float") => {
+                        return format!("logic {packed_dims}[31:0] {name}");
+                    }
+                    get_builtin_type!("double") => {
+                        return format!("logic {packed_dims}[63:0] {name}");
+                    }
+                    _struct => {
+                        let struct_name = &typ.unwrap_struct_instance().mangled_name;
+                        return if packed_dims.is_empty() {
+                            format!("{struct_name} {name}")
+                        } else {
+                            format!("{struct_name} {packed_dims} {name}")
+                        };
+                    }
+                },
+                ConcreteType::Array(arr) => {
+                    let (content_typ, size) = arr.deref();
+                    let sz = size.unwrap_integer() - 1;
+                    write!(packed_dims, "[{sz}:0]").unwrap();
                     typ = content_typ;
                 }
             }
@@ -1466,6 +1630,7 @@ impl ConcreteType {
         for p in path {
             t = match p {
                 PathElem::Array { .. } => &t.unwrap_array().0,
+                PathElem::Field { field, .. } => &t.unwrap_struct_instance().fields[*field].typ,
             };
         }
         t
@@ -1475,7 +1640,9 @@ impl ConcreteType {
 impl MultiplexerSource {
     fn should_not_codegen_assign(&self) -> bool {
         self.to_path.iter().any(|e| match e {
-            RealWirePathElem::Index { .. } | RealWirePathElem::ConstIndex { .. } => false,
+            RealWirePathElem::Index { .. }
+            | RealWirePathElem::ConstIndex { .. }
+            | RealWirePathElem::Field { .. } => false,
             RealWirePathElem::PartSelect { width, .. } => width == &IBig::from(0),
             RealWirePathElem::Slice { bounds, .. } => bounds.unwrap_valid().is_empty(),
         })
@@ -1517,7 +1684,9 @@ fn codegen_packed_comparison(
     right: impl Display,
     op_sv: &str,
 ) -> String {
-    if let ConcreteType::Named(named) = left_typ
+    if let ConcreteType::Named {
+        global_ref: named, ..
+    } = left_typ
         && named.id == get_builtin_type!("int")
     {
         let left_int_range = left_typ.unwrap_int_bounds();
@@ -1632,7 +1801,13 @@ fn codegen_optimized_divide(
 /// Used as &[ForEachPathElement]
 #[derive(Clone)]
 enum PathElem {
-    Array { idx: String },
+    Array {
+        idx: String,
+    },
+    Field {
+        field: StructFieldID,
+        sv_name: String,
+    },
 }
 
 impl PathElem {
@@ -1642,6 +1817,9 @@ impl PathElem {
                 match p {
                     PathElem::Array { idx } => {
                         write!(f, "[{idx}]")?;
+                    }
+                    PathElem::Field { sv_name, .. } => {
+                        write!(f, ".{sv_name}")?;
                     }
                 }
             }
@@ -1658,6 +1836,7 @@ impl PathElem {
                 typ = &typ.unwrap_array().0;
                 idx.clone()
             }
+            PathElem::Field { .. } => unreachable!("Structs are packed, so they are not walked"),
         };
 
         for p in path_iter {
@@ -1666,6 +1845,9 @@ impl PathElem {
                     let (content, arr_size) = typ.unwrap_array();
                     typ = content;
                     result = format!("({arr_size} * {result}) + {idx}");
+                }
+                PathElem::Field { .. } => {
+                    unreachable!("Structs are packed, so they are not walked")
                 }
             }
         }
@@ -1773,7 +1955,7 @@ fn codegen_attributes(attributes: &[Attribute]) -> String {
 fn can_inline(wire: &RealWire) -> bool {
     match &wire.source {
         RealWireDataSource::Constant { .. } => {
-            if let ConcreteType::Named(r) = &wire.typ {
+            if let ConcreteType::Named { global_ref: r, .. } = &wire.typ {
                 matches!(
                     r.id,
                     get_builtin_type!("int")
@@ -1792,7 +1974,7 @@ fn can_inline(wire: &RealWire) -> bool {
 
 fn codegen_constant(typ: &ConcreteType, cst: &Value) -> impl Display {
     from_fn(move |f| match typ {
-        ConcreteType::Named(global_ref) => match global_ref.id {
+        ConcreteType::Named { global_ref, .. } => match global_ref.id {
             get_builtin_type!("bool") => {
                 let b = match cst {
                     Value::Bool(true) => "1'b1",
@@ -1854,16 +2036,24 @@ fn codegen_constant(typ: &ConcreteType, cst: &Value) -> impl Display {
                 Value::Unset => write!(f, "'x"),
                 _ => unreachable!(),
             },
-            _ => todo!("Structs"),
+            _struct => {
+                // There are no compile-time struct values
+                assert!(cst.is_unset());
+                write!(f, "'x")
+            }
         },
         ConcreteType::Array(arr_box) => {
             let (content_typ, size) = arr_box.deref();
 
             let size: usize = size.unwrap_int();
-            if let ConcreteType::Named(ConcreteGlobalReference {
-                id: get_builtin_type!("bool"),
+            if let ConcreteType::Named {
+                global_ref:
+                    ConcreteGlobalReference {
+                        id: get_builtin_type!("bool"),
+                        ..
+                    },
                 ..
-            }) = content_typ
+            } = content_typ
             {
                 write!(f, "{size}'b")?;
                 match cst {

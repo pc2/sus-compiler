@@ -14,9 +14,10 @@ use crate::to_string::display_join;
 use crate::value::ArrayValue;
 use crate::{
     flattening::*,
+    instantiation::instantiator::InstantiateError,
     instantiation::*,
     latency::port_latency_inference::ValueInferStrategy,
-    linker::{GlobalUUID, IsExtern, LinkInfo},
+    linker::{GlobalUUID, IsExtern, LinkInfo, LinkerFiles},
     typing::{
         abstract_type::{AbstractInnerType, AbstractRankedType, PeanoType},
         concrete_type::{ConcreteTemplateArg, ConcreteType},
@@ -33,6 +34,8 @@ use ibig::IBig;
 pub fn execute(
     link_info: &LinkInfo,
     globals: &LinkerGlobals,
+    linker_files: &LinkerFiles,
+    instantiator: &mut Instantiator,
     working_on_template_args: &TVec<ConcreteTemplateArg>,
 ) -> Executed {
     let mut context = ExecutionContext {
@@ -50,6 +53,8 @@ pub fn execute(
         working_on_template_args,
         link_info,
         globals,
+        linker_files,
+        instantiator,
     };
 
     let execution_status = context.instantiate_code_block(link_info.instructions.id_range());
@@ -76,6 +81,9 @@ struct ExecutionContext<'l> {
     working_on_template_args: &'l TVec<ConcreteTemplateArg>,
     link_info: &'l LinkInfo,
     globals: &'l LinkerGlobals,
+    linker_files: &'l LinkerFiles,
+    /// For instantiating the structs of types that generative code needs the fields of (`sizeof`)
+    instantiator: &'l mut Instantiator,
 }
 
 macro_rules! caught_by_typecheck {
@@ -262,7 +270,7 @@ impl GenerationState<'_> {
             let new_elem = match p {
                 WireReferencePathElement::FieldAccess { refers_to, .. } => {
                     match refers_to.get().unwrap() {
-                        PathElemRefersTo::Field(_, _) => {
+                        PathElemRefersTo::Field(_, _) | PathElemRefersTo::StructField(_, _) => {
                             unreachable!("Not possible in generative context!")
                         }
                     }
@@ -394,24 +402,37 @@ impl<'l> ExecutionContext<'l> {
                 }
                 AbstractInnerType::Named(name) => {
                     let target = &self.globals.types[name.id].link_info;
-                    ConcreteType::Named(match wr_typ {
+                    let global_ref = match wr_typ {
                         Some(WrittenType::Named(wr_named)) => {
                             assert_eq!(wr_named.id, name.id);
                             self.execute_global_ref(wr_named)?
                         }
                         None => ConcreteGlobalReference {
                             id: name.id,
-                            template_args: target.parameters.map(|(_, arg)| match &arg.kind {
-                                TemplateKind::Type(_) => {
-                                    todo!("Abstract Type Args aren't yet supported!")
-                                }
-                                TemplateKind::Value(_) => TemplateKind::Value(Value::UNKNOWN),
-                            }),
+                            template_args: target.parameters.try_map2(
+                                &name.template_arg_types,
+                                |(_, param, abs_arg)| -> ExecutionResult<ConcreteTemplateArg> {
+                                    Ok(match &param.kind {
+                                        TemplateKind::Type(_) => {
+                                            let abs_typ = abs_arg.unwrap_type();
+                                            TemplateKind::Type(self.concretize_type_recurse(
+                                                &abs_typ.inner,
+                                                &abs_typ.rank,
+                                                None,
+                                            )?)
+                                        }
+                                        TemplateKind::Value(_) => {
+                                            TemplateKind::Value(Value::UNKNOWN)
+                                        }
+                                    })
+                                },
+                            )?,
                         },
                         Some(t) => unreachable!(
                             "Expected a Named Written type (PeanoType is Zero), but found {t:?}"
                         ),
-                    })
+                    };
+                    ConcreteType::new_named(global_ref)
                 }
                 AbstractInnerType::SubModule(_) => {
                     unreachable!(
@@ -481,6 +502,24 @@ impl<'l> ExecutionContext<'l> {
                 CompileError::error(cst_ref.get_total_span(), format!("{cst_disp}: {e}"))
             })?;
 
+        // Builtin constants like `sizeof` need to know the fields of structs
+        for (_, arg) in &concrete_ref.template_args {
+            if let TemplateKind::Type(arg_typ) = arg {
+                self.instantiator
+                    .instantiate_structs_in_type(self.globals, self.linker_files, arg_typ)
+                    .map_err(|err| {
+                        let reason = match err {
+                            InstantiateError::ErrorInModule => format!(
+                                "Could not instantiate the struct type '{}' due to errors in the struct",
+                                arg_typ.display(self.globals)
+                            ),
+                            InstantiateError::RecursionLimitExceeded { message } => message,
+                        };
+                        CompileError::error(cst_ref.get_total_span(), reason)
+                    })?;
+            }
+        }
+
         if linker_cst.link_info.is_extern == IsExtern::Builtin {
             cst_ref.get_total_span().debug();
             super::builtins::evaluate_builtin_constant(&concrete_ref).map_err(|e| {
@@ -521,6 +560,12 @@ impl<'l> ExecutionContext<'l> {
                 } => match refers_to.get().unwrap() {
                     PathElemRefersTo::Field(_, interface) => {
                         interface_found = (interface.unwrap(), *name_span);
+                    }
+                    PathElemRefersTo::StructField(_, field) => {
+                        path.push(RealWirePathElem::Field {
+                            span: *name_span,
+                            field: field.unwrap(),
+                        });
                     }
                 },
                 WireReferencePathElement::ArraySlice {
@@ -1376,14 +1421,38 @@ impl<'l> ExecutionContext<'l> {
                     default,
                 }
             }
+            ExpressionSource::StructLiteral { struct_ref, fields } => {
+                // Abstract typecheck made sure every field is given exactly once
+                let struct_fields = &self.globals.types[struct_ref.id].fields;
+                let fields = struct_fields.try_map(|(field_id, _)| {
+                    let given = fields
+                        .iter()
+                        .find(|given| {
+                            let_unwrap!(
+                                PathElemRefersTo::StructField(_, given_field),
+                                given.refers_to.get().unwrap()
+                            );
+                            *given_field == Some(field_id)
+                        })
+                        .unwrap();
+                    self.get_wire_or_constant_as_wire(given.value, clock)
+                })?;
+                RealWireDataSource::ConstructStruct { fields }
+            }
             ExpressionSource::Literal(_) => {
                 unreachable!("Constant cannot be non-compile-time");
             }
         };
         // By now all multi-output expressions are already handled
-        let typ = self
-            .concretize_type(expression.as_single_output_expr().unwrap().typ, None)
-            .unwrap();
+        let typ = match &expression.source {
+            // The arguments written on the struct are not part of the expression's abstract type
+            ExpressionSource::StructLiteral { struct_ref, .. } => {
+                ConcreteType::new_named(self.execute_global_ref(struct_ref)?)
+            }
+            _ => self
+                .concretize_type(expression.as_single_output_expr().unwrap().typ, None)
+                .unwrap(),
+        };
         Ok(vec![self.wires.alloc(RealWire {
             name: self.unique_name_producer.get_unique_name(""),
             typ,
@@ -1648,6 +1717,9 @@ impl<'l> ExecutionContext<'l> {
                     Box::new(self.generation_state.get_generation_value(default).clone())
                 });
                 Value::Array(ArrayValue { values, default })
+            }
+            ExpressionSource::StructLiteral { .. } => {
+                unreachable!("Struct literals are never generative")
             }
             ExpressionSource::Literal(value) => value.clone(),
         })

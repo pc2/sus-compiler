@@ -411,6 +411,7 @@ fn goto_definition(linker: &mut Linker, file_id: FileUUID, pos: usize) -> Vec<Sp
         RefersTo::LocalAction(_, action, _) => action.name_span,
         RefersTo::Global(global_obj) => linker.globals[global_obj].name_span,
         RefersTo::Field(_, field, _) => field.name_span,
+        RefersTo::StructField(_, field, _) => field.name_span,
         RefersTo::Parameter(_, parameter, _) => parameter.name_span,
     };
 
@@ -544,21 +545,21 @@ fn handle_request(
             let (file_id, pos) =
                 linker.location_in_file(&params.text_document_position, should_recompile)?;
 
-            let ref_locations_per_file =
-                tree_walk::gather_all_references_across_all_files(linker, file_id, pos);
+            let edits_per_file =
+                tree_walk::gather_rename_edits(linker, file_id, pos, &params.new_name);
 
             #[allow(clippy::mutable_key_type)]
-            let changes: HashMap<_, _> = ref_locations_per_file
+            let changes: HashMap<_, _> = edits_per_file
                 .into_iter()
-                .map(|(file, spans)| {
+                .map(|(file, edits)| {
                     let file_data = &linker.files[file];
                     (
                         file_data.file_identifier.to_uri(),
-                        spans
+                        edits
                             .into_iter()
-                            .map(|span| TextEdit {
+                            .map(|(span, new_text)| TextEdit {
                                 range: span_to_lsp_range(&file_data.file_text, span),
-                                new_text: params.new_name.clone(),
+                                new_text,
                             })
                             .collect(),
                     )

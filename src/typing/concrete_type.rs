@@ -4,13 +4,16 @@ use ibig::IBig;
 use ibig::UBig;
 use sus_proc_macro::get_builtin_type;
 
+use crate::instantiation::InstantiatedStruct;
 use crate::{
     linker::GlobalUUID, linker::LinkerGlobals, to_string::display_join,
     typing::abstract_type::AbstractGlobalReference, typing::abstract_type::AbstractInnerType,
     typing::abstract_type::AbstractRankedType, typing::template::TVec,
     typing::template::TemplateKind, typing::unifyable_cell::UniCell, util::all_equal, value::Value,
 };
+use std::cell::OnceCell;
 use std::ops::Deref;
+use std::rc::Rc;
 
 pub type ConcreteTemplateArg = TemplateKind<ConcreteType, UniCell<Value>>;
 
@@ -48,14 +51,61 @@ pub enum SubtypeRelation {
 /// or [crate::flattening::WrittenType] which represents the textual in-editor data.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ConcreteType {
-    Named(ConcreteGlobalReference<TypeUUID>),
+    /// A builtin type (`bool`, `int #(FROM, TO)`, `float`, `double`, `string`) or a user-defined struct
+    Named {
+        global_ref: ConcreteGlobalReference<TypeUUID>,
+        /// For structs, the cached [InstantiatedStruct] that `global_ref` instantiates to. See [StructInstanceCache]
+        instance: StructInstanceCache,
+    },
     Array(Box<(ConcreteType, UniCell<Value>)>),
+}
+
+/// The fields of a struct type can only be known once all its parameters are known, and the [crate::instantiation::Instantiator] has instantiated it.
+/// This caches the result of that with the type itself.
+///
+/// Set during concrete typechecking, all stages after it can assume this is set for structs. It is never set for builtin types, those have no fields.
+///
+/// It takes no part in the identity of the type: Struct parameters are always [SubtypeRelation::Exact], so two structs are the same type iff their [ConcreteGlobalReference]s are identical.
+#[derive(Debug, Clone, Default)]
+pub struct StructInstanceCache(OnceCell<Rc<InstantiatedStruct>>);
+
+impl StructInstanceCache {
+    /// Every use of this constant is a new, separate cache
+    #[allow(clippy::declare_interior_mutable_const)]
+    pub const UNSET: StructInstanceCache = StructInstanceCache(OnceCell::new());
+
+    pub fn get(&self) -> Option<&Rc<InstantiatedStruct>> {
+        self.0.get()
+    }
+    pub fn set(&self, instance: Rc<InstantiatedStruct>) {
+        self.0.set(instance).unwrap();
+    }
+}
+
+impl PartialEq for StructInstanceCache {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+impl Eq for StructInstanceCache {}
+impl std::hash::Hash for StructInstanceCache {
+    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
+}
+impl PartialOrd for StructInstanceCache {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for StructInstanceCache {
+    fn cmp(&self, _other: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+    }
 }
 
 impl std::fmt::Debug for ConcreteType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Named(global_ref) => {
+            Self::Named { global_ref, .. } => {
                 let name = global_ref.id;
                 let template_args =
                     display_join(", ", global_ref.template_args.iter(), |f, (arg_id, arg)| {
@@ -81,10 +131,21 @@ impl std::fmt::Debug for ConcreteType {
 }
 
 impl ConcreteType {
-    pub const BOOL: ConcreteType = ConcreteType::Named(ConcreteGlobalReference {
-        id: get_builtin_type!("bool"),
-        template_args: FlatAlloc::new(),
-    });
+    #[allow(clippy::declare_interior_mutable_const)]
+    pub const BOOL: ConcreteType = ConcreteType::Named {
+        global_ref: ConcreteGlobalReference {
+            id: get_builtin_type!("bool"),
+            template_args: FlatAlloc::new(),
+        },
+        instance: StructInstanceCache::UNSET,
+    };
+
+    pub fn new_named(global_ref: ConcreteGlobalReference<TypeUUID>) -> Self {
+        ConcreteType::Named {
+            global_ref,
+            instance: StructInstanceCache::UNSET,
+        }
+    }
 
     pub fn stack_arrays(self, tensor_sizes: Vec<UniCell<Value>>) -> Self {
         let mut result = self;
@@ -95,10 +156,24 @@ impl ConcreteType {
     }
     #[track_caller]
     pub fn unwrap_named(&self) -> &ConcreteGlobalReference<TypeUUID> {
-        let ConcreteType::Named(v) = self else {
+        let ConcreteType::Named { global_ref, .. } = self else {
             unreachable!("unwrap_named")
         };
-        v
+        global_ref
+    }
+    #[track_caller]
+    pub fn unwrap_struct_instance_cache(&self) -> &StructInstanceCache {
+        let ConcreteType::Named { instance, .. } = self else {
+            unreachable!("unwrap_struct_instance_cache")
+        };
+        instance
+    }
+    /// The instance of a struct type. See [StructInstanceCache]
+    #[track_caller]
+    pub fn unwrap_struct_instance(&self) -> &InstantiatedStruct {
+        self.unwrap_struct_instance_cache()
+            .get()
+            .expect("Struct instances are set by concrete typechecking")
     }
     #[track_caller]
     pub fn unwrap_array(&self) -> &(ConcreteType, UniCell<Value>) {
@@ -114,7 +189,7 @@ impl ConcreteType {
     }
     pub fn contains_unknown(&self) -> bool {
         match self {
-            ConcreteType::Named(global_ref) => global_ref
+            ConcreteType::Named { global_ref, .. } => global_ref
                 .template_args
                 .iter()
                 .any(|concrete_template_arg| concrete_template_arg.1.contains_unknown()),
@@ -124,24 +199,46 @@ impl ConcreteType {
             }
         }
     }
+    /// Iterates over all pairs of parameters of two types of the same shape.
+    ///
+    /// Only the bounds of `int` have a subtyping relation. Parameters of all other types (so structs) are always [SubtypeRelation::Exact], and that includes everything within their type arguments.
     pub fn co_iterate_parameters<'a>(
         a: &'a Self,
         b: &'a Self,
         f: &mut impl FnMut(&'a UniCell<Value>, &'a UniCell<Value>, SubtypeRelation),
     ) {
+        Self::co_iterate_parameters_recurse(a, b, false, f);
+    }
+    fn co_iterate_parameters_recurse<'a>(
+        a: &'a Self,
+        b: &'a Self,
+        within_struct: bool,
+        f: &mut impl FnMut(&'a UniCell<Value>, &'a UniCell<Value>, SubtypeRelation),
+    ) {
         match (a, b) {
-            (ConcreteType::Named(a), ConcreteType::Named(b)) => match all_equal([a.id, b.id]) {
+            (
+                ConcreteType::Named { global_ref: a, .. },
+                ConcreteType::Named { global_ref: b, .. },
+            ) => match all_equal([a.id, b.id]) {
                 get_builtin_type!("int") => {
                     let a_bounds = a.unwrap_int_bounds_unknown();
                     let b_bounds = b.unwrap_int_bounds_unknown();
 
-                    f(a_bounds.from, b_bounds.from, SubtypeRelation::Min);
-                    f(a_bounds.to, b_bounds.to, SubtypeRelation::Max);
+                    if within_struct {
+                        f(a_bounds.from, b_bounds.from, SubtypeRelation::Exact);
+                        f(a_bounds.to, b_bounds.to, SubtypeRelation::Exact);
+                    } else {
+                        f(a_bounds.from, b_bounds.from, SubtypeRelation::Min);
+                        f(a_bounds.to, b_bounds.to, SubtypeRelation::Max);
+                    }
                 }
                 _ => {
                     for (_, a, b) in crate::alloc::zip_eq(&a.template_args, &b.template_args) {
                         match a.and_by_ref(b) {
-                            TemplateKind::Type((a, b)) => Self::co_iterate_parameters(a, b, f),
+                            // Only structs have type arguments
+                            TemplateKind::Type((a, b)) => {
+                                Self::co_iterate_parameters_recurse(a, b, true, f)
+                            }
                             TemplateKind::Value((a, b)) => f(a, b, SubtypeRelation::Exact),
                         }
                     }
@@ -153,7 +250,7 @@ impl ConcreteType {
 
                 f(sz_a, sz_b, SubtypeRelation::Exact);
 
-                Self::co_iterate_parameters(a, b, f);
+                Self::co_iterate_parameters_recurse(a, b, within_struct, f);
             }
             (a, b) => unreachable!(
                 "Non-matching concretetype shape? Should have been caught by abstract typecheck! {a:?}, {b:?}"
@@ -195,7 +292,7 @@ impl ConcreteType {
     /// Returns the size of this type in *wires*. So int #(TO: 256) would return '8'
     pub fn sizeof(&self) -> UBig {
         match self {
-            ConcreteType::Named(reference) => Self::sizeof_named(reference).into(),
+            ConcreteType::Named { global_ref, .. } => Self::sizeof_named(global_ref, self),
             ConcreteType::Array(arr_box) => {
                 let (typ, size) = arr_box.deref();
 
@@ -211,14 +308,19 @@ impl ConcreteType {
     /// Returns the width of the packed bit vector
     pub fn can_be_represented_as_packed_bits(&self) -> Option<u64> {
         match self {
-            ConcreteType::Named(name) => Some(Self::sizeof_named(name)),
+            // Structs are generated as packed structs
+            ConcreteType::Named { .. } => Some(u64::try_from(self.sizeof()).unwrap()),
             ConcreteType::Array(arr_box) => {
                 let (content, sz) = arr_box.deref();
 
-                if let ConcreteType::Named(ConcreteGlobalReference {
-                    id: get_builtin_type!("bool"),
-                    template_args: _,
-                }) = content
+                if let ConcreteType::Named {
+                    global_ref:
+                        ConcreteGlobalReference {
+                            id: get_builtin_type!("bool"),
+                            template_args: _,
+                        },
+                    ..
+                } = content
                 {
                     Some(sz.unwrap_int())
                 } else {
@@ -228,16 +330,20 @@ impl ConcreteType {
         }
     }
 
-    pub fn sizeof_named(type_ref: &ConcreteGlobalReference<TypeUUID>) -> u64 {
+    fn sizeof_named(type_ref: &ConcreteGlobalReference<TypeUUID>, typ: &ConcreteType) -> UBig {
         match type_ref.id {
             get_builtin_type!("int") => {
                 let bounds = type_ref.unwrap_int_bounds();
-                bounds.bitwidth()
+                bounds.bitwidth().into()
             }
-            get_builtin_type!("bool") => 1,
-            get_builtin_type!("float") => 32,
-            get_builtin_type!("double") => 64,
-            _other => todo!("Other Named Structs are not implemented yet"),
+            get_builtin_type!("bool") => UBig::from(1u32),
+            get_builtin_type!("float") => UBig::from(32u32),
+            get_builtin_type!("double") => UBig::from(64u32),
+            _struct => typ
+                .unwrap_struct_instance()
+                .fields
+                .iter()
+                .fold(UBig::from(0u32), |sum, (_, field)| sum + field.typ.sizeof()),
         }
     }
 
@@ -251,7 +357,10 @@ impl ConcreteType {
 
     pub fn to_abstract(&self) -> AbstractRankedType {
         match self {
-            ConcreteType::Named(named_typ) => AbstractInnerType::Named(AbstractGlobalReference {
+            ConcreteType::Named {
+                global_ref: named_typ,
+                ..
+            } => AbstractInnerType::Named(AbstractGlobalReference {
                 id: named_typ.id,
                 template_arg_types: named_typ.template_args.map(|(_, arg)| match arg {
                     TemplateKind::Type(t) => TemplateKind::Type(t.to_abstract()),
@@ -268,7 +377,7 @@ impl ConcreteType {
 
     pub fn is_valid(&self) -> bool {
         match self {
-            ConcreteType::Named(global_ref) => {
+            ConcreteType::Named { global_ref, .. } => {
                 if !global_ref.find_invalid_template_args().is_empty() {
                     return false;
                 }
@@ -297,7 +406,7 @@ impl ConcreteType {
 
     #[track_caller]
     pub fn unwrap_int_bounds(&self) -> IntBounds<&IBig> {
-        let ConcreteType::Named(v) = self else {
+        let ConcreteType::Named { global_ref: v, .. } = self else {
             unreachable!("unwrap_integer_bounds")
         };
         v.unwrap_int_bounds()
@@ -305,7 +414,7 @@ impl ConcreteType {
 
     #[track_caller]
     pub fn unwrap_int_bounds_unknown(&self) -> IntBounds<&UniCell<Value>> {
-        let ConcreteType::Named(v) = self else {
+        let ConcreteType::Named { global_ref: v, .. } = self else {
             unreachable!("unwrap_integer_bounds_unknown")
         };
         v.unwrap_int_bounds_unknown()

@@ -65,6 +65,14 @@ impl<'l> TypeCheckingContext<'l> {
                     }
                 });
 
+                if let ExpressionSource::StructLiteral { struct_ref, .. } = &expr.source {
+                    self.global_ref_must_be_generative(struct_ref);
+                    // There are no compile-time struct values, so a struct literal is a wire, even if all its fields are generative
+                    if resulting_domain.is_generative() {
+                        resulting_domain = Physical(ClockID::UNKNOWN);
+                    }
+                }
+
                 // Function call "writes" also require the condition domain
                 if let ExpressionSource::FuncCall(fc) = &expr.source {
                     let_unwrap!(
@@ -295,7 +303,10 @@ impl<'l> TypeCheckingContext<'l> {
                                     ));
                                 }
                             }
-                            Some(PathElemRefersTo::Field(_, None)) | None => {}
+                            // A struct field of a port is in the same domain as the port
+                            Some(PathElemRefersTo::StructField(_, _))
+                            | Some(PathElemRefersTo::Field(_, None))
+                            | None => {}
                         };
                     }
                 }

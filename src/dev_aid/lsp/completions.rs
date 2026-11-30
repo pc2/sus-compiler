@@ -345,6 +345,30 @@ pub fn gather_completions(
 
                 Some(get_module_port_completions(linker, md))
             }
+            PathElemRefersTo::StructField(in_struct, _) => {
+                let typ = &linker.types[*in_struct];
+                let file = &linker.files[typ.link_info.span.file];
+
+                Some(
+                    typ.fields
+                        .iter()
+                        .map(|(_, field)| {
+                            let decl = typ.link_info.instructions[field.declaration_instruction]
+                                .unwrap_declaration();
+                            let typ_text = &file.file_text[decl.typ_expr.get_span()];
+                            CompletionItem {
+                                label: field.name.clone(),
+                                label_details: Some(CompletionItemLabelDetails {
+                                    detail: Some(format!(" {typ_text}")),
+                                    description: None,
+                                }),
+                                kind: Some(CompletionItemKind::FIELD),
+                                ..Default::default()
+                            }
+                        })
+                        .collect(),
+                )
+            }
         },
         LocationKind::GlobalReference(global_ref) => {
             complete_multi_global_ref(linker, found_location.in_global, global_ref, position)

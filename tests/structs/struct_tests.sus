@@ -1,0 +1,124 @@
+// Simulation tests for structs. See harness.sv for the testbenches
+
+struct Complex #(int FROM, int TO) {
+    int #(FROM, TO) re
+    int #(FROM, TO) im
+}
+
+// Structs as ports of a submodule. The result is registered, so the struct also passes through a latency register
+module ComplexMul : Complex #(FROM: -8, TO: 8) a, Complex #(FROM: -8, TO: 8) b -> Complex #(FROM: -128, TO: 129) prod {
+    Complex #(FROM: -128, TO: 129) p
+    p.re = a.re * b.re - a.im * b.im
+    p.im = a.re * b.im + a.im * b.re
+    reg prod = p
+}
+
+module TestStructFields {
+    input int #(FROM: -8, TO: 8) a_re
+    input int #(FROM: -8, TO: 8) a_im
+    input int #(FROM: -8, TO: 8) b_re
+    input int #(FROM: -8, TO: 8) b_im
+
+    Complex #(FROM: -8, TO: 8) a
+    a.re = a_re
+    a.im = a_im
+    Complex #(FROM: -8, TO: 8) b
+    b.re = b_re
+    b.im = b_im
+
+    // The parameters of prod are those of ComplexMul's output
+    Complex prod = ComplexMul(a, b)
+    output int prod_re = prod.re
+    output int prod_im = prod.im
+    output bool operands_equal = a == b
+}
+
+struct Entry {
+    int #(FROM: 0, TO: 256) key
+    bool[4] flags
+    int #(FROM: -4, TO: 4)[2] pair
+}
+struct Record {
+    Entry e
+    bool valid
+}
+
+// A memory of nested structs, with whole-struct writes, partial writes to a single field of an element, and whole-struct reads
+module TestStructMemory {
+    input bool wr
+    input bool upd
+    input int #(FROM: 0, TO: 4) wr_idx
+    input int #(FROM: 0, TO: 256) key
+    input bool[4] flags
+    input int #(FROM: -4, TO: 4)[2] pair
+    input int #(FROM: 0, TO: 2) upd_sel
+    input int #(FROM: -4, TO: 4) upd_v
+    input int #(FROM: 0, TO: 4) rd_idx
+
+    state Record[4] mem
+
+    when wr {
+        Record new_rec
+        new_rec.e.key = key
+        new_rec.e.flags = flags
+        new_rec.e.pair = pair
+        new_rec.valid = true
+        mem[wr_idx] = new_rec
+    }
+    when upd {
+        mem[wr_idx].e.pair[upd_sel] = upd_v
+        mem[wr_idx].valid = false
+    }
+
+    Record rd = mem[rd_idx]
+    Entry rd_e = rd.e
+    output int #(FROM: 0, TO: 256) rd_key = rd_e.key
+    output bool[4] rd_flags = rd_e.flags
+    output int #(FROM: -4, TO: 4)[2] rd_pair = rd.e.pair
+    output bool rd_valid = mem[rd_idx].valid
+}
+
+// Structs are packed in declaration order: the first field is in the most significant bits
+module TestStructBits {
+    input int #(FROM: 0, TO: 256) key
+    input bool[4] flags
+    input int #(FROM: -4, TO: 4)[2] pair
+    input bool valid
+
+    Record r
+    r.e.key = key
+    r.e.flags = flags
+    r.e.pair = pair
+    r.valid = valid
+
+    output bool[19] bits = ToBits #(T: type Record)(r)
+
+    Record back = FromBits #(T: type Record)(bits)
+    output bool round_trip_identical = back == r
+}
+
+// Struct literals: nested literals, shorthand fields, fields in another order than declared, constant fields, and a literal written to a state
+module TestStructLiterals {
+    input int #(FROM: 0, TO: 256) key
+    input bool[4] flags
+    input int #(FROM: -4, TO: 4)[2] pair
+    input bool valid
+
+    // Must be identical to the Record that TestStructBits builds field by field
+    Record r = Record {e: Entry {key, flags, pair}, valid}
+    output bool[19] bits = ToBits #(T: type Record)(r)
+
+    // The parameters of the literal are those of c
+    Complex #(FROM: -8, TO: 8) c = Complex {im: pair[0], re: -3}
+    output int c_re = c.re
+    output int c_im = c.im
+
+    state Record held
+    when valid {
+        held = Record {
+            valid: false,
+            e: Entry {key, flags: [true, false, true, true], pair: [1, -2]},
+        }
+    }
+    output bool[19] held_bits = ToBits #(T: type Record)(held)
+}

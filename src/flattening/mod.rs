@@ -104,9 +104,9 @@ impl Module {
     }
 }
 
-/// Represents an opaque type in the compiler, like `int` or `bool`.
+/// Represents a named type in the compiler. Either an opaque builtin type like `int` or `bool`, or a user-defined struct.
 ///
-/// TODO: Structs #8
+/// The non-generative declarations in a struct's body are its fields. Generative code is metaprogramming, just like in modules.
 ///
 /// All Types are stored in [Linker::types] and indexed by [TypeUUID]
 #[derive(Debug)]
@@ -114,24 +114,15 @@ pub struct StructType {
     /// Created in Stage 1: Initialization
     pub link_info: LinkInfo,
 
-    /// Created in Stage 1: Initialization
-    ///
-    /// [StructField::declaration_instruction] are set in Stage 2: Flattening
+    /// Empty after Stage 1: Initialization, filled in Stage 2: Flattening
     pub fields: FlatAlloc<StructField, StructFieldIDMarker>,
 }
 
 /// Represents a field in a struct
-///
-/// UNFINISHED
-///
-/// TODO: Structs #8
 #[derive(Debug)]
 pub struct StructField {
-    #[allow(unused)]
     pub name: String,
-    #[allow(unused)]
     pub name_span: Span,
-    #[allow(unused)]
     pub decl_span: Span,
 
     pub declaration_instruction: FlatID,
@@ -296,7 +287,10 @@ pub struct Field {
 
 #[derive(Debug, Clone, Copy)]
 pub enum PathElemRefersTo {
+    /// A port, action or trigger of a submodule
     Field(ModuleUUID, Option<FieldID>),
+    /// A field of a struct-typed wire. None if the struct has no field of this name (which is an error)
+    StructField(TypeUUID, Option<StructFieldID>),
 }
 
 /// An element in a [WireReference] path. Could be array accesses, slice accesses, field accesses, etc
@@ -658,7 +652,23 @@ pub enum ExpressionSource {
         elements: Vec<FlatID>,
         default: Option<FlatID>,
     },
+    /// `Complex {re: a, im: 3}`. Must give every field of the struct exactly once (checked in abstract typecheck).
+    ///
+    /// Always creates a wire, even if all fields are generative. (There are no compile-time struct values)
+    StructLiteral {
+        struct_ref: GlobalReference<TypeUUID>,
+        fields: Vec<StructLiteralField>,
+    },
     Literal(Value),
+}
+/// `name: value` in a [ExpressionSource::StructLiteral]. For the shorthand `name`, `value` is a read of the local variable `name`
+#[derive(Debug)]
+pub struct StructLiteralField {
+    pub name: String,
+    pub name_span: Span,
+    pub value: FlatID,
+    /// Set in abstract typecheck. Always a [PathElemRefersTo::StructField]
+    pub refers_to: OnceCell<PathElemRefersTo>,
 }
 impl ExpressionSource {
     pub fn unwrap_wire_ref(&self) -> &WireReference {
