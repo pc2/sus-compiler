@@ -22,6 +22,13 @@ extern module xpm_fifo_sync #(
 
 	int WAKEUP_TIME          // should be string, but is 0
 ) {
+	gen int FWFT_MAYBE_READ_LATENCY
+	if READ_MODE == "fwft" {
+		FWFT_MAYBE_READ_LATENCY = 0
+	} else {
+		FWFT_MAYBE_READ_LATENCY = FIFO_READ_LATENCY
+	}
+
 	clock wr_clk
 
 	// Common module ports
@@ -42,7 +49,7 @@ extern module xpm_fifo_sync #(
 	// Read Domain ports
 	clock rd_clk
 	input  bool                        rd_en'0
-	output bool[READ_DATA_WIDTH]       dout'0
+	output bool[READ_DATA_WIDTH]       dout'FWFT_MAYBE_READ_LATENCY
 	output bool                        empty'0
 	output bool                        prog_empty'0
 	output int#(0..pow2#(E: RD_DATA_COUNT_WIDTH))   rd_data_count'0
@@ -54,8 +61,8 @@ extern module xpm_fifo_sync #(
 	// ECC Related ports
 	input  bool injectsbiterr'0
 	input  bool injectdbiterr'0
-	output bool sbiterr'0
-	output bool dbiterr'0
+	output bool sbiterr'FWFT_MAYBE_READ_LATENCY
+	output bool dbiterr'FWFT_MAYBE_READ_LATENCY
 }
 
 extern module xpm_fifo_async #(
@@ -83,6 +90,13 @@ extern module xpm_fifo_async #(
 
 	int    WAKEUP_TIME          // 0
 ) {
+	gen int FWFT_MAYBE_READ_LATENCY
+	if READ_MODE == "fwft" {
+		FWFT_MAYBE_READ_LATENCY = 0
+	} else {
+		FWFT_MAYBE_READ_LATENCY = FIFO_READ_LATENCY
+	}
+
 	clock wr_clk
     
 	// Common module ports
@@ -103,7 +117,7 @@ extern module xpm_fifo_async #(
 	// Read Domain ports
 	clock rd_clk
 	input  bool                        rd_en'0
-	output bool[READ_DATA_WIDTH]       dout'0
+	output bool[READ_DATA_WIDTH]       dout'FWFT_MAYBE_READ_LATENCY
 	output bool                        empty'0
 	output bool                        prog_empty'0
 	output int#(0..pow2#(E: RD_DATA_COUNT_WIDTH)) rd_data_count'0
@@ -115,6 +129,6 @@ extern module xpm_fifo_async #(
 	// ECC Related ports
 	input  bool injectsbiterr'0
 	input  bool injectdbiterr'0
-	output bool sbiterr'0
-	output bool dbiterr'0
+	output bool sbiterr'FWFT_MAYBE_READ_LATENCY
+	output bool dbiterr'FWFT_MAYBE_READ_LATENCY
 }
