@@ -112,14 +112,27 @@ impl Parameter {
             TemplateKind::Value(v) => v.decl_span,
         }
     }
+    /// See [GenerativeParameterKind::default_value]. Type parameters have no defaults
+    pub fn default_value(&self) -> Option<FlatIDRange> {
+        match &self.kind {
+            TemplateKind::Type(_) => None,
+            TemplateKind::Value(v) => v.default_value,
+        }
+    }
 }
 
 /// See [Parameter]
 #[derive(Debug)]
 pub struct GenerativeParameterKind {
+    /// Includes the default value, if there is one: `int SIZE = 5`
     pub decl_span: Span,
     /// Set at the end of Flattening
     pub declaration_instruction: FlatID,
+    /// `int SIZE = 5`: The instructions that compute the default value and write it to the parameter.
+    /// They directly follow [Self::declaration_instruction], and are only executed if no argument is given.
+    ///
+    /// A parameter with a default value is never inferred.
+    pub default_value: Option<FlatIDRange>,
 }
 
 /// See [Parameter]

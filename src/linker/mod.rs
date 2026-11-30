@@ -101,6 +101,11 @@ pub struct LinkInfo {
     /// Created in Stage 2: Flattening. type data is filled out during Typechecking
     pub instructions: FlatAlloc<Instruction, FlatIDMarker>,
 
+    /// The first instructions in [Self::instructions]: those that declare the [Self::parameters] and compute their default values.
+    ///
+    /// The [crate::instantiation::Instantiator] executes these separately, to find the arguments of an instance of which some are left to their default.
+    pub parameter_instructions: FlatIDRange,
+
     /// Reset checkpoints. These are to reset errors and resolved_globals for incremental compilation.
     ///
     /// TODO the system is there, just need to actually do incremental compilation (#49)

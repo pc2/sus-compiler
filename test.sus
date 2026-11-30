@@ -2047,3 +2047,179 @@ module StructLiteralErrUnresolvedParams {
 module StructLiteralErrBadStruct {
 	StructNegativeSize #(N: -1) n = StructNegativeSize {data: []}
 }
+
+// Default template arguments
+module DefaultArgs #(int WIDTH = 8, int OUT = WIDTH * 2, int[2] PAD = [1, 2]) {
+	input bool[WIDTH] a
+	output bool[WIDTH] b = a
+	output bool[OUT + PAD[0] + PAD[1]] wide
+	for int I in 0..OUT + PAD[0] + PAD[1] {
+		wide[I] = a[0]
+	}
+}
+module UseDefaultArgs {
+	input bool[8] x
+	// All defaults
+	DefaultArgs d
+	d.a = x
+	output bool[8] d_b = d.b
+	output bool[19] d_wide = d.wide
+
+	// A default that depends on a given argument
+	DefaultArgs #(WIDTH: 4) e
+	e.a = x[0+..4]
+	output bool[4] e_b = e.b
+	output bool[11] e_wide = e.wide
+
+	// The same instance as d, with every argument given
+	DefaultArgs #(WIDTH: 8, OUT: 16, PAD: [1, 2]) f
+	f.a = x
+	output bool[8] f_b = f.b
+	output bool[19] f_wide = f.wide
+
+	// Only a later argument given
+	DefaultArgs #(OUT: 3, PAD: [0, 0]) g
+	g.a = x
+	output bool[8] g_b = g.b
+	output bool[3] g_wide = g.wide
+}
+module DefaultAfterInferred #(int WIDTH, int OUT = WIDTH * 2) {
+	input bool[WIDTH] a
+	output bool[OUT] wide
+	for int I in 0..OUT {
+		wide[I] = a[0]
+	}
+}
+module UseDefaultAfterInferred {
+	input bool[5] x
+	// WIDTH is inferred, OUT then takes its default
+	DefaultAfterInferred h
+	h.a = x
+	output bool[10] h_wide = h.wide
+}
+module DefaultArgIsNotInferred {
+	input bool[5] x
+	// WIDTH has a default, so it is 8, and not inferred to be 5
+	DefaultArgs d
+	d.a = x
+	output bool[5] d_b = d.b
+}
+module DefaultArgRecursion #(int N = 3) : bool i -> bool o {
+	if N == 0 {
+		o = i
+	} else {
+		DefaultArgRecursion #(N: N - 1) sub
+		o = sub(i)
+	}
+}
+module UseDefaultArgRecursion : bool i -> bool o {
+	DefaultArgRecursion r
+	o = r(i)
+}
+module DefaultArgInfiniteRecursion #(int N = 3) : bool i -> bool o {
+	DefaultArgInfiniteRecursion sub
+	o = sub(i)
+}
+module UseDefaultArgInfiniteRecursion : bool i -> bool o {
+	DefaultArgInfiniteRecursion r
+	o = r(i)
+}
+module DefaultArgDivZero #(int A, int B = 100 / A) {
+	input bool i
+	output bool[B] b
+	for int I in 0..B {
+		b[I] = i
+	}
+}
+module UseDefaultArgDivZero {
+	input bool i
+	// Both are the same failed instance
+	DefaultArgDivZero #(A: 0) d
+	d.i = i
+	DefaultArgDivZero #(A: 0) d2
+	d2.i = i
+}
+module DefaultArgNotNeeded {
+	input bool i
+	// The default of B is not computed when B is given
+	DefaultArgDivZero #(A: 0, B: 2) d
+	d.i = i
+	output bool[2] b = d.b
+}
+module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+	// Parameters stay read-only
+	A = 5
+}
+module DefaultArgErrUnknownSize #(int[] ARR = [1 ...]) {
+	output bool[ARR[0]] o
+	for int I in 0..ARR[0] {
+		o[I] = true
+	}
+}
+module UseDefaultArgErrUnknownSize {
+	DefaultArgErrUnknownSize u
+	output bool[1] o = u.o
+}
+module DefaultArgErrWrongSize #(int[3] ARR = [1, 2]) {
+	output bool[ARR[0]] o
+	for int I in 0..ARR[0] {
+		o[I] = true
+	}
+}
+module UseDefaultArgErrWrongSize {
+	DefaultArgErrWrongSize u
+	output bool[1] o = u.o
+}
+struct StructDefaultArgs #(T, int N = 4, int M = N * 2) {
+	T[N] data
+	bool[M] valid
+}
+struct StructDefaultArgsNested {
+	StructDefaultArgs #(T: type bool) v
+	StructDefaultArgs #(T: type int #(0..10), N: 2) w
+}
+module UseStructDefaultArgs {
+	input StructDefaultArgs #(T: type bool) a
+	output StructDefaultArgs #(T: type bool, N: 4, M: 8) b = a
+	output bool[8] valid = a.valid
+	// T is already known to be bool before instantiation
+	output StructDefaultArgs c = a
+	StructDefaultArgsNested n
+	n.v = a
+	n.w.data = [1, 2]
+	n.w.valid = a.valid[0+..4]
+	output StructDefaultArgsNested n_out = n
+	gen int SIZE = sizeof #(T: type StructDefaultArgs #(T: type bool, N: 1))
+	output bool[SIZE] sz
+	for int I in 0..SIZE {
+		sz[I] = a.valid[0]
+	}
+}
+module StructDefaultArgsMismatch {
+	input StructDefaultArgs #(T: type bool) a
+	output StructDefaultArgs #(T: type bool, N: 5) b = a
+}
+module StructDefaultArgsLiteral {
+	input bool[4] d
+	input bool[8] valid
+	output StructDefaultArgs #(T: type bool) v = StructDefaultArgs {data: d, valid}
+}
+module StructDefaultArgsErrUnknownOthers {
+	input StructDefaultArgs #(T: type int #(0..10)) a
+	// The bounds of T are not known when N and M are needed
+	StructDefaultArgs #(T: type int) b = a
+}
+struct StructDefaultArgDivZero #(int A, int B = 10 / A) {
+	bool[B] data
+}
+module UseStructDefaultArgDivZero {
+	input StructDefaultArgDivZero #(A: 0) a
+	output bool o = a.data[0]
+}
+struct StructDefaultArgContainsItself #(int N = sizeof #(T: type StructDefaultArgContainsItself)) {
+	bool[N] data
+}
+module UseStructDefaultArgContainsItself {
+	input StructDefaultArgContainsItself a
+	output bool o = a.data[0]
+}

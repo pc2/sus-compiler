@@ -76,6 +76,7 @@ fn initialize_global_object(
     let link_info = LinkInfo {
         parameters: FlatAlloc::new(),
         instructions: FlatAlloc::new(),
+        parameter_instructions: FlatIDRange::PLACEHOLDER,
         documentation: cursor.extract_gathered_docs(),
         name,
         name_span,

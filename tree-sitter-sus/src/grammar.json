@@ -242,6 +242,10 @@
                           {
                             "type": "SYMBOL",
                             "name": "declaration"
+                          },
+                          {
+                            "type": "SYMBOL",
+                            "name": "template_declaration_default"
                           }
                         ]
                       }
@@ -297,6 +301,10 @@
                                 {
                                   "type": "SYMBOL",
                                   "name": "declaration"
+                                },
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "template_declaration_default"
                                 }
                               ]
                             }
@@ -378,6 +386,43 @@
           "content": {
             "type": "SYMBOL",
             "name": "identifier"
+          }
+        }
+      ]
+    },
+    "template_declaration_default": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "declaration",
+          "content": {
+            "type": "SYMBOL",
+            "name": "declaration"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "="
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_linebreak"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "FIELD",
+          "name": "default_value",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_expression"
           }
         }
       ]

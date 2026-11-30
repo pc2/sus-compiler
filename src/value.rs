@@ -242,6 +242,10 @@ impl Ord for Value {
             (Float(a), Float(b)) => a.cmp(b),
             (Double(a), Double(b)) => a.cmp(b),
             (Array(a), Array(b)) => a.cmp(b),
+            // Template arguments that are left to their default, see [crate::instantiation::Instantiator]
+            (Unset, Unset) => std::cmp::Ordering::Equal,
+            (Unset, _) => std::cmp::Ordering::Less,
+            (_, Unset) => std::cmp::Ordering::Greater,
             _ => unreachable!("Should have been caught by typecheck"),
         }
     }

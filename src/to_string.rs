@@ -102,10 +102,9 @@ impl LinkInfo {
     ) -> impl Display + 's {
         from_fn(|f| match &param.kind {
             TemplateKind::Type(TypeParameterKind {}) => f.write_str(&param.name),
-            TemplateKind::Value(GenerativeParameterKind {
-                decl_span,
-                declaration_instruction: _,
-            }) => f.write_str(&file_text[*decl_span]),
+            TemplateKind::Value(GenerativeParameterKind { decl_span, .. }) => {
+                f.write_str(&file_text[*decl_span])
+            }
         })
     }
     /// set ´TIDY: true´ for a simplified display. Just `bool` instead of `bool #()`
@@ -195,21 +194,22 @@ impl<ID: Into<GlobalUUID> + Copy> ConcreteGlobalReference<ID> {
         let target_link_info: &LinkInfo = &globals[self.id.into()];
         assert!(self.template_args.len() == target_link_info.parameters.len());
 
-        target_link_info.display_with_template_args(
-            zip_eq(&self.template_args, &target_link_info.parameters),
-            |f, (_id, arg, arg_in_target)| {
-                write!(f, "{}: ", arg_in_target.name)?;
-                match arg {
-                    TemplateKind::Type(typ_arg) => {
-                        write!(f, "type {}", typ_arg.display(globals))
-                    }
-                    TemplateKind::Value(cell) => match cell.get() {
-                        Some(value) => write!(f, "{value}"),
-                        None => write!(f, "?"),
-                    },
+        // Arguments that are left to their default value are not shown, as when written: `MyMod #(A: 3)`
+        let shown_args = zip_eq(&self.template_args, &target_link_info.parameters).filter(
+            |(_id, arg, _)| !matches!(arg, TemplateKind::Value(v) if matches!(v.get(), Some(Value::Unset))),
+        );
+        target_link_info.display_with_template_args(shown_args, |f, (_id, arg, arg_in_target)| {
+            write!(f, "{}: ", arg_in_target.name)?;
+            match arg {
+                TemplateKind::Type(typ_arg) => {
+                    write!(f, "type {}", typ_arg.display(globals))
                 }
-            },
-        )
+                TemplateKind::Value(cell) => match cell.get() {
+                    Some(value) => write!(f, "{value}"),
+                    None => write!(f, "?"),
+                },
+            }
+        })
     }
 }
 
@@ -720,7 +720,11 @@ pub fn display_infer_param_info(
     )>,
 ) -> impl Display {
     from_fn(move |f| {
-        let arg_name = &md.link_info.parameters[template_id].name;
+        let param = &md.link_info.parameters[template_id];
+        let arg_name = &param.name;
+        if param.default_value().is_some() {
+            return writeln!(f, "{arg_name} has a default value, so it is never inferred");
+        }
         match &md.inference_info.parameter_inference_candidates[template_id] {
             TemplateKind::Type(t_info) => {
                 if t_info.candidates.is_empty() {

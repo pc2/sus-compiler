@@ -129,6 +129,8 @@ struct FlatteningContext<'l, 'errs> {
 
     name: &'l str,
     parameters: TVec<Parameter>,
+    /// See [LinkInfo::parameter_instructions]
+    parameter_instructions: FlatIDRange,
     instructions: FlatAlloc<Instruction, FlatIDMarker>,
 
     clocks: FlatAlloc<ClockInfo, ClockIDMarker>,
@@ -2369,6 +2371,36 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
         (left_bindings, right_bindings)
     }
 
+    /// `int SIZE` in the parameter list of a global. With `has_default`, the caller adds the write of the default value to it
+    fn flatten_value_parameter(
+        &mut self,
+        has_default: bool,
+        cursor: &mut Cursor<'c>,
+    ) -> TemplateID {
+        let param_id = self.parameters.get_next_alloc_id();
+        let decl_id = self.flatten_declaration::<false>(
+            DeclarationKind::TemplateParameter(param_id),
+            true,
+            !has_default,
+            Vec::new(),
+            cursor,
+        );
+        let decl = self.instructions[decl_id].unwrap_declaration();
+        self.parameters.alloc_next_alloc_id(
+            param_id,
+            Parameter {
+                name: decl.name.clone(),
+                name_span: decl.name_span,
+                kind: TemplateKind::Value(GenerativeParameterKind {
+                    decl_span: decl.decl_span,
+                    declaration_instruction: decl_id,
+                    default_value: None,
+                }),
+            },
+        );
+        param_id
+    }
+
     /// Expects to begin at `field!("template_declaration_arguments")`
     fn flatten_global(
         &mut self,
@@ -2396,31 +2428,46 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
                         );
                     }),
                     kind!("declaration") => {
-                        let next_param_id = self.parameters.get_next_alloc_id();
-                        let decl_id = self.flatten_declaration::<false>(
-                            DeclarationKind::TemplateParameter(next_param_id),
-                            true,
-                            true,
-                            Vec::new(),
-                            cursor,
-                        );
-                        let decl = self.instructions[decl_id].unwrap_declaration();
-                        self.parameters.alloc_next_alloc_id(
-                            next_param_id,
-                            Parameter {
-                                name: decl.name.clone(),
-                                name_span: decl.name_span,
-                                kind: TemplateKind::Value(GenerativeParameterKind {
-                                    decl_span: decl.decl_span,
-                                    declaration_instruction: decl_id,
-                                }),
-                            },
-                        );
+                        self.flatten_value_parameter(false, cursor);
+                    }
+                    kind!("template_declaration_default") => {
+                        let total_span = cursor.span();
+                        cursor.go_down_no_check(|cursor| {
+                            cursor.field(field!("declaration"));
+                            let param_id = self.flatten_value_parameter(true, cursor);
+                            let param = self.parameters[param_id].kind.unwrap_value_mut();
+                            param.decl_span = total_span;
+                            let decl_id = param.declaration_instruction;
+                            let decl = self.instructions[decl_id].unwrap_declaration();
+
+                            // The default is a regular write to the parameter, that is only executed if no argument was given
+                            let default_start = self.instructions.get_next_alloc_id();
+                            let write = WriteTo {
+                                to: WireReference {
+                                    root: WireReferenceRoot::LocalDecl(decl_id),
+                                    output_typ: AbstractRankedType::UNKNOWN,
+                                    root_span: decl.name_span,
+                                    path: Vec::new(),
+                                },
+                                to_span: decl.decl_span,
+                                write_modifiers: WriteModifiers::NONE,
+                                target_domain: ClockDomain::UNKNOWN,
+                            };
+                            cursor.field(field!("default_value"));
+                            self.flatten_assign_to_expr(vec![write], cursor);
+
+                            let default_value = self.instructions.range_since(default_start);
+                            self.parameters[param_id]
+                                .kind
+                                .unwrap_value_mut()
+                                .default_value = Some(default_value);
+                        });
                     }
                     _other => cursor.could_not_match(),
                 },
             );
         }
+        self.parameter_instructions = self.instructions.id_range();
 
         let main_interface = self.fields.alloc(Field {
             name_span,
@@ -2608,6 +2655,7 @@ fn flatten_global(
         errors,
         instructions: FlatAlloc::new(),
         parameters: FlatAlloc::new(),
+        parameter_instructions: FlatIDRange::PLACEHOLDER,
         current_latency_domain: UUID::from_hidden_value(0),
         current_clock: UUID::from_hidden_value(0),
         local_variable_context: LocalVariableContext::new_initial(),
@@ -2617,6 +2665,7 @@ fn flatten_global(
 
     let instructions = context.instructions;
     let parameters = context.parameters;
+    let parameter_instructions = context.parameter_instructions;
     let mut clocks = context.clocks;
     let mut latency_domains = context.latency_domains;
     let fields = context.fields;
@@ -2673,6 +2722,7 @@ fn flatten_global(
     let link_info = working_on_mut.get_link_info();
     link_info.instructions = instructions;
     link_info.parameters = parameters;
+    link_info.parameter_instructions = parameter_instructions;
 
     // If an instruction has itself as parent when, it would create a deadlock
     for (id, instr) in &link_info.instructions {

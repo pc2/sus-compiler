@@ -239,6 +239,42 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrParamMismatch #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrUnresolvedParams #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructLiteralErrBadStruct #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgs #(WIDTH: 8, OUT: 16, PAD: [1, 2])
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgs #(WIDTH: 4, OUT: 8, PAD: [1, 2])
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgs #(WIDTH: 8, OUT: 3, PAD: [0, 0])
+[INFO  sus_compiler::instantiation::instantiator] Instantiated UseDefaultArgs #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultAfterInferred #(WIDTH: 5, OUT: 10)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated UseDefaultAfterInferred #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate DefaultArgIsNotInferred #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgRecursion #(N: 0)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgRecursion #(N: 1)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgRecursion #(N: 2)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgRecursion #(N: 3)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated UseDefaultArgRecursion #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate DefaultArgInfiniteRecursion #(N: 3)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseDefaultArgInfiniteRecursion #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate DefaultArgDivZero #(A: 0)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseDefaultArgDivZero #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgDivZero #(A: 0, B: 2)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated DefaultArgNotNeeded #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate DefaultArgErrUnknownSize #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseDefaultArgErrUnknownSize #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate DefaultArgErrWrongSize #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseDefaultArgErrWrongSize #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgs #(T: type bool #(), N: 4, M: 8)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgs #(T: type bool #(), N: 1, M: 2)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgs #(T: type int #(FROM: 0, TO: 10), N: 2, M: 4)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgsNested #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated UseStructDefaultArgs #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgs #(T: type bool #(), N: 5, M: 10)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructDefaultArgsMismatch #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgsLiteral #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated StructDefaultArgs #(T: type int #(FROM: 0, TO: 10), N: 4, M: 8)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructDefaultArgsErrUnknownOthers #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructDefaultArgDivZero #(A: 0)
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseStructDefaultArgDivZero #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructDefaultArgContainsItself #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseStructDefaultArgContainsItself #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -454,6 +490,15 @@
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrParamMismatch due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrUnresolvedParams due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructLiteralErrBadStruct due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate DefaultArgIsNotInferred due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate UseDefaultArgInfiniteRecursion due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate UseDefaultArgDivZero due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate UseDefaultArgErrUnknownSize due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate UseDefaultArgErrWrongSize due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructDefaultArgsMismatch due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate StructDefaultArgsErrUnknownOthers due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate UseStructDefaultArgDivZero due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate UseStructDefaultArgContainsItself due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate generative due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate assignment_producer due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_various_assignments due to errors
@@ -5786,6 +5831,243 @@ Warning: Unused Variable: This variable does not affect the output ports of this
       │                                 ┬  
       │                                 ╰── Unused Variable: This variable does not affect the output ports of this module
 ──────╯
+Warning: Unused port 'wide'
+      ╭─[ test.sus:2103:14 ]
+      │
+ 2103 │     DefaultArgs d
+      │                 ┬  
+      │                 ╰── Unused port 'wide'
+      │
+      ├─[ test.sus:2103:14 ]
+      │
+ 2055 │     output bool[OUT + PAD[0] + PAD[1]] wide
+      │                                        ──┬─  
+      │                                          ╰─── Port 'wide' declared here
+      │ 
+ 2103 │     DefaultArgs d
+      │                 ┬  
+      │                 ╰── d declared here
+──────╯
+Error: Typecheck error: In multiplexer, found bool #()[5], which is not a subtype of the expected type bool #()[8]
+      ╭─[ test.sus:2104:8 ]
+      │
+ 2104 │     d.a = x
+      │     ─┬─   ┬  
+      │      ╰─────── Writing to this, which has type bool #()[8]
+      │           │  
+      │           ╰── Typecheck error: In multiplexer, found bool #()[5], which is not a subtype of the expected type bool #()[8]
+──────╯
+Error: Typecheck error: In select, found bool #()[8], but expected bool #()[5]
+      ╭─[ test.sus:2105:23 ]
+      │
+ 2105 │     output bool[5] d_b = d.b
+      │                          ─┬─  
+      │                           ╰─── Typecheck error: In select, found bool #()[8], but expected bool #()[5]
+      │
+      ├─[ test.sus:2105:23 ]
+      │
+ 2103 │     DefaultArgs d
+      │                 ┬  
+      │                 ╰── _d_b declared here of type bool #()[8]
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2119:42 ]
+      │
+ 2119 │ module DefaultArgInfiniteRecursion #(int N = 3) : bool i -> bool o {
+      │                                          ┬  
+      │                                          ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: This port is not strongly connected to the strongly connected port cluster 'i'.
+An input and output port are strongly connected if there is a direct dependency path from the input port to the output port.
+Strongly connected ports are also transitive.
+If you do not wish to change your design, then 'virtually' connect this port to the strongly connected cluster by explicitly annotating its absolute latency.
+      ╭─[ test.sus:2119:66 ]
+      │
+ 2119 │ module DefaultArgInfiniteRecursion #(int N = 3) : bool i -> bool o {
+      │                                                        ┬         ┬  
+      │                                                        ╰──────────── 'i' declared here
+      │                                                                  │  
+      │                                                                  ╰── This port is not strongly connected to the strongly connected port cluster 'i'.
+An input and output port are strongly connected if there is a direct dependency path from the input port to the output port.
+Strongly connected ports are also transitive.
+If you do not wish to change your design, then 'virtually' connect this port to the strongly connected cluster by explicitly annotating its absolute latency.
+──────╯
+Error: DefaultArgInfiniteRecursion #(N: 3) depends on itself! Infinite Submodule Recursion is not allowed.
+Current Instantiation Stack:
+- UseDefaultArgInfiniteRecursion #()
+- DefaultArgInfiniteRecursion #(N: 3)
+- DefaultArgInfiniteRecursion #(N: 3)
+      ╭─[ test.sus:2120:30 ]
+      │
+ 2120 │     DefaultArgInfiniteRecursion sub
+      │                                 ─┬─  
+      │                                  ╰─── DefaultArgInfiniteRecursion #(N: 3) depends on itself! Infinite Submodule Recursion is not allowed.
+Current Instantiation Stack:
+- UseDefaultArgInfiniteRecursion #()
+- DefaultArgInfiniteRecursion #(N: 3)
+- DefaultArgInfiniteRecursion #(N: 3)
+──────╯
+Error: This port is not strongly connected to the strongly connected port cluster 'i'.
+An input and output port are strongly connected if there is a direct dependency path from the input port to the output port.
+Strongly connected ports are also transitive.
+If you do not wish to change your design, then 'virtually' connect this port to the strongly connected cluster by explicitly annotating its absolute latency.
+      ╭─[ test.sus:2123:56 ]
+      │
+ 2123 │ module UseDefaultArgInfiniteRecursion : bool i -> bool o {
+      │                                              ┬         ┬  
+      │                                              ╰──────────── 'i' declared here
+      │                                                        │  
+      │                                                        ╰── This port is not strongly connected to the strongly connected port cluster 'i'.
+An input and output port are strongly connected if there is a direct dependency path from the input port to the output port.
+Strongly connected ports are also transitive.
+If you do not wish to change your design, then 'virtually' connect this port to the strongly connected cluster by explicitly annotating its absolute latency.
+──────╯
+Error: Divide by zero: 100 / 0
+      ╭─[ test.sus:2127:43 ]
+      │
+ 2127 │ module DefaultArgDivZero #(int A, int B = 100 / A) {
+      │                                           ───┬───  
+      │                                              ╰───── Divide by zero: 100 / 0
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2135:13 ]
+      │
+ 2135 │     input bool i
+      │                ┬  
+      │                ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Typing Error: writing the output of this expression expects 'bool #()' but was given 'int #(FROM: _, TO: _)'
+      ╭─[ test.sus:2149:25 ]
+      │
+ 2149 │ module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+      │                         ──┬──  
+      │                           ╰──── Typing Error: writing the output of this expression expects 'bool #()' but was given 'int #(FROM: _, TO: _)'
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2149:29 ]
+      │
+ 2149 │ module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+      │                             ┬  
+      │                             ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2149:44 ]
+      │
+ 2149 │ module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+      │                                            ┬  
+      │                                            ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: No Global 'C' was found.
+      ╭─[ test.sus:2149:48 ]
+      │
+ 2149 │ module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+      │                                                ┬  
+      │                                                ╰── No Global 'C' was found.
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2149:55 ]
+      │
+ 2149 │ module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+      │                                                       ┬  
+      │                                                       ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: 'A' is read-only
+      ╭─[ test.sus:2151:2 ]
+      │
+ 2151 │     A = 5
+      │     ┬  
+      │     ╰── 'A' is read-only
+      │
+      ├─[ test.sus:2151:2 ]
+      │
+ 2149 │ module DefaultArgErrs #(int A = true, bool B = C, int C = 3) {
+      │                             ┬  
+      │                             ╰── 'A' declared here
+──────╯
+Error: Template arguments must be arrays of known size
+      ╭─[ test.sus:2153:41 ]
+      │
+ 2153 │ module DefaultArgErrUnknownSize #(int[] ARR = [1 ...]) {
+      │                                         ─┬─  
+      │                                          ╰─── Template arguments must be arrays of known size
+──────╯
+Error: Cannot assign an array of size 2 to an array of size 3
+      ╭─[ test.sus:2163:46 ]
+      │
+ 2163 │ module DefaultArgErrWrongSize #(int[3] ARR = [1, 2]) {
+      │                                              ───┬──  
+      │                                                 ╰──── Cannot assign an array of size 2 to an array of size 3
+──────╯
+Error: Typecheck error: In select, found StructDefaultArgs #(T: type bool #(), N: 4, M: 8), but expected StructDefaultArgs #(T: type bool #(), N: 5, M: 10)
+      ╭─[ test.sus:2200:53 ]
+      │
+ 2200 │     output StructDefaultArgs #(T: type bool, N: 5) b = a
+      │                                                        ┬  
+      │                                                        ╰── Typecheck error: In select, found StructDefaultArgs #(T: type bool #(), N: 4, M: 8), but expected StructDefaultArgs #(T: type bool #(), N: 5, M: 10)
+      │
+      ├─[ test.sus:2200:53 ]
+      │
+ 2199 │     input StructDefaultArgs #(T: type bool) a
+      │                                             ┬  
+      │                                             ╰── a declared here of type StructDefaultArgs #(T: type bool #(), N: 4, M: 8)
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2208:50 ]
+      │
+ 2208 │     input StructDefaultArgs #(T: type int #(0..10)) a
+      │                                                     ┬  
+      │                                                     ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: To use the default arguments of a struct, all its other arguments must be fully specified: StructDefaultArgs #(T: type int #(FROM: ?, TO: ?), N: ?, M: ?)
+      ╭─[ test.sus:2210:2 ]
+      │
+ 2210 │     StructDefaultArgs #(T: type int) b = a
+      │     ────────────────┬───────────────  
+      │                     ╰───────────────── To use the default arguments of a struct, all its other arguments must be fully specified: StructDefaultArgs #(T: type int #(FROM: ?, TO: ?), N: ?, M: ?)
+──────╯
+Warning: Unused Variable: This variable does not affect the output ports of this module
+      ╭─[ test.sus:2210:35 ]
+      │
+ 2210 │     StructDefaultArgs #(T: type int) b = a
+      │                                      ┬  
+      │                                      ╰── Unused Variable: This variable does not affect the output ports of this module
+──────╯
+Error: Divide by zero: 10 / 0
+      ╭─[ test.sus:2212:49 ]
+      │
+ 2212 │ struct StructDefaultArgDivZero #(int A, int B = 10 / A) {
+      │                                                 ───┬──  
+      │                                                    ╰──── Divide by zero: 10 / 0
+──────╯
+Error: Could not instantiate the struct type 'StructDefaultArgDivZero #(A: 0)' due to errors in the struct
+      ╭─[ test.sus:2216:8 ]
+      │
+ 2216 │     input StructDefaultArgDivZero #(A: 0) a
+      │           ───────────────┬───────────────  
+      │                          ╰───────────────── Could not instantiate the struct type 'StructDefaultArgDivZero #(A: 0)' due to errors in the struct
+──────╯
+Error: StructDefaultArgContainsItself #() contains itself! A struct of infinite size is not allowed.
+Current Instantiation Stack:
+- UseStructDefaultArgContainsItself #()
+- StructDefaultArgContainsItself #()
+- StructDefaultArgContainsItself #()
+      ╭─[ test.sus:2219:66 ]
+      │
+ 2219 │ struct StructDefaultArgContainsItself #(int N = sizeof #(T: type StructDefaultArgContainsItself)) {
+      │                                                                  ───────────────┬──────────────  
+      │                                                                                 ╰──────────────── StructDefaultArgContainsItself #() contains itself! A struct of infinite size is not allowed.
+Current Instantiation Stack:
+- UseStructDefaultArgContainsItself #()
+- StructDefaultArgContainsItself #()
+- StructDefaultArgContainsItself #()
+──────╯
+Error: Could not instantiate the struct type 'StructDefaultArgContainsItself #()' due to errors in the struct
+      ╭─[ test.sus:2223:8 ]
+      │
+ 2223 │     input StructDefaultArgContainsItself a
+      │           ───────────────┬──────────────  
+      │                          ╰──────────────── Could not instantiate the struct type 'StructDefaultArgContainsItself #()' due to errors in the struct
+──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
     │
@@ -8906,6 +9188,12 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for StructFieldNeverWritten #() as "StructFieldNeverWritten"
 [INFO  sus_compiler::codegen] Code generated for StructLiteralUse #() as "StructLiteralUse"
 [INFO  sus_compiler::codegen] Code generated for StructLiteralInCondition #() as "StructLiteralInCondition"
+[INFO  sus_compiler::codegen] Code generated for UseDefaultArgs #() as "UseDefaultArgs"
+[INFO  sus_compiler::codegen] Code generated for UseDefaultAfterInferred #() as "UseDefaultAfterInferred"
+[INFO  sus_compiler::codegen] Code generated for UseDefaultArgRecursion #() as "UseDefaultArgRecursion"
+[INFO  sus_compiler::codegen] Code generated for DefaultArgNotNeeded #() as "DefaultArgNotNeeded"
+[INFO  sus_compiler::codegen] Code generated for UseStructDefaultArgs #() as "UseStructDefaultArgs"
+[INFO  sus_compiler::codegen] Code generated for StructDefaultArgsLiteral #() as "StructDefaultArgsLiteral"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

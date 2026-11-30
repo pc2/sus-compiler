@@ -93,13 +93,22 @@ module.exports = grammar({
             '#(',
             commaSepSeq($, choice(
                 $.template_declaration_type,
-                $.declaration
+                $.declaration,
+                $.template_declaration_default
             )),
             ')'
         ),
 
         template_declaration_type: $ => seq(
             field('name', $.identifier)
+        ),
+
+        // `int SIZE = 5`: the value the parameter takes when no argument is given for it
+        template_declaration_default: $ => seq(
+            field('declaration', $.declaration),
+            '=',
+            optional($._linebreak),
+            field('default_value', $._expression)
         ),
 
         // Statements

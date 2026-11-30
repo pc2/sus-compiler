@@ -654,7 +654,7 @@ impl PortLatencyInferenceInfo {
             }
         }
 
-        for (_, param) in &mut parameter_inference_candidates {
+        for (param_id, param) in &mut parameter_inference_candidates {
             match param {
                 TemplateKind::Type(t_param) => {
                     t_param.num_inputs = partition_in_place(&mut t_param.candidates, |c| {
@@ -670,6 +670,9 @@ impl PortLatencyInferenceInfo {
                         v_param.total_inference_upto,
                     ) = if v_param.candidates.is_empty() {
                         // Does nothing since there's no targets
+                        (ValueInferStrategy::Unify, 0)
+                    } else if template_args[param_id].default_value().is_some() {
+                        // A parameter with a default value is never inferred. If it isn't given, it's the default
                         (ValueInferStrategy::Unify, 0)
                     } else if num_exacts == 0 {
                         let num_with_max_constraint = v_param

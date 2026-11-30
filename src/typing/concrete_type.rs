@@ -8,7 +8,7 @@ use crate::instantiation::InstantiatedStruct;
 use crate::{
     linker::GlobalUUID, linker::LinkerGlobals, to_string::display_join,
     typing::abstract_type::AbstractGlobalReference, typing::abstract_type::AbstractInnerType,
-    typing::abstract_type::AbstractRankedType, typing::template::TVec,
+    typing::abstract_type::AbstractRankedType, typing::template::Parameter, typing::template::TVec,
     typing::template::TemplateKind, typing::unifyable_cell::UniCell, util::all_equal, value::Value,
 };
 use std::cell::OnceCell;
@@ -509,6 +509,47 @@ impl ConcreteGlobalReference<TypeUUID> {
 }
 
 impl<ID: Into<GlobalUUID> + Copy> ConcreteGlobalReference<ID> {
+    /// Is there a value argument that is not known, but that has a default value? Such arguments are never inferred.
+    ///
+    /// `parameters` are the parameters of the global this refers to. Expects all [UniCell]s to be substituted.
+    pub fn leaves_args_to_default(&self, parameters: &TVec<Parameter>) -> bool {
+        crate::alloc::zip_eq(&self.template_args, parameters).any(|(_, arg, param)| match arg {
+            TemplateKind::Type(_) => false,
+            TemplateKind::Value(v) => v.get().is_none() && param.default_value().is_some(),
+        })
+    }
+
+    /// What to ask the [crate::instantiation::Instantiator] for: Arguments that are left to their default value become [Value::Unset].
+    ///
+    /// None if any other argument is not yet known.
+    ///
+    /// `parameters` are the parameters of the global this refers to. Expects all [UniCell]s to be substituted.
+    pub fn to_instantiation_request(&self, parameters: &TVec<Parameter>) -> Option<Self> {
+        let all_others_known = crate::alloc::zip_eq(&self.template_args, parameters).all(
+            |(_, arg, param)| match arg {
+                TemplateKind::Type(t) => !t.contains_unknown(),
+                TemplateKind::Value(v) => v.get().is_some() || param.default_value().is_some(),
+            },
+        );
+        all_others_known.then(|| Self {
+            id: self.id,
+            template_args: self.template_args.map(|(_, arg)| match arg {
+                TemplateKind::Type(t) => TemplateKind::Type(t.clone()),
+                TemplateKind::Value(v) => TemplateKind::Value(match v.get() {
+                    Some(known) => known.clone().into(),
+                    None => Value::Unset.into(),
+                }),
+            }),
+        })
+    }
+
+    /// Does this leave arguments to their default value? See [Self::to_instantiation_request]
+    pub fn has_unset_args(&self) -> bool {
+        self.template_args.iter().any(|(_, arg)| {
+            matches!(arg, TemplateKind::Value(v) if matches!(v.get(), Some(Value::Unset)))
+        })
+    }
+
     pub fn find_invalid_template_args(&self) -> Vec<TemplateID> {
         let mut failures = Vec::new();
         for (id, arg) in &self.template_args {

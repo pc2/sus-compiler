@@ -235,8 +235,15 @@ impl LintContext<'_> {
                     }
                     match &expr.output {
                         ExpressionOutput::MultiWrite(writes) => {
+                            // Parameters are read-only, but their default value is written to them
+                            let is_param_default =
+                                self.working_on.parameters.iter().any(|(_, param)| {
+                                    param
+                                        .default_value()
+                                        .is_some_and(|default| default.contains(instr_id))
+                                });
                             for wr in writes {
-                                self.lint_wire_ref(&wr.to, true);
+                                self.lint_wire_ref(&wr.to, !is_param_default);
                                 if let WireReferenceRoot::LocalDecl(decl_id) = &wr.to.root {
                                     let decl =
                                         self.working_on.instructions[*decl_id].unwrap_declaration();

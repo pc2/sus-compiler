@@ -1,3 +1,21 @@
+// StructDefaultArgs #(T: type bool #(), N: 4, M: 8)
+typedef struct packed {
+	logic [3:0] data;
+	logic [7:0] valid;
+} StructDefaultArgs_T_type_bool_N_4_M_8;
+
+// StructDefaultArgs #(T: type int #(FROM: 0, TO: 10), N: 2, M: 4)
+typedef struct packed {
+	logic [1:0][3:0] data;
+	logic [3:0] valid;
+} StructDefaultArgs_T_type_int_FROM_0_TO_10_N_2_M_4;
+
+// StructDefaultArgsNested #()
+typedef struct packed {
+	StructDefaultArgs_T_type_bool_N_4_M_8 v;
+	StructDefaultArgs_T_type_int_FROM_0_TO_10_N_2_M_4 w;
+} StructDefaultArgsNested;
+
 // StructComplex #(FROM: 0, TO: 4)
 typedef struct packed {
 	logic [1:0] re;
@@ -4155,6 +4173,486 @@ always_ff @(posedge clk) begin // latency mul1
 	mul1 <= _6;
 end
 endmodule // example_md #()
+
+// StructDefaultArgsLiteral #()
+module StructDefaultArgsLiteral(
+	/* clock */ input clk,
+	input wire[3:0] d,
+	input wire[7:0] valid,
+	output /*mux_wire*/ var StructDefaultArgs_T_type_bool_N_4_M_8 v
+);
+
+wire StructDefaultArgs_T_type_bool_N_4_M_8 _3;
+assign _3.data = d;
+assign _3.valid = valid;
+always_comb begin // combinatorial v
+	v = _3;
+end
+endmodule // StructDefaultArgsLiteral #()
+
+// UseStructDefaultArgs #()
+module UseStructDefaultArgs(
+	/* clock */ input clk,
+	input wire StructDefaultArgs_T_type_bool_N_4_M_8 a,
+	output /*mux_wire*/ var StructDefaultArgs_T_type_bool_N_4_M_8 b,
+	output /*mux_wire*/ logic[7:0] valid,
+	output /*mux_wire*/ var StructDefaultArgs_T_type_bool_N_4_M_8 c,
+	output /*mux_wire*/ var StructDefaultArgsNested n_out,
+	output /*mux_wire*/ logic[2:0] sz
+);
+
+genvar _g0;
+/*mux_wire*/ var StructDefaultArgsNested n;
+wire[7:0] _2 = a.valid;
+localparam[1:0] _5[0:1] = '{2'd1, 2'd2};
+wire[3:0] _6;
+generate
+for(_g0 = 0; _g0 < 4; _g0 = _g0 + 1) begin
+assign _6[_g0] = a.valid[_g0];
+end
+endgenerate
+wire _8 = a.valid[0];
+wire _9 = a.valid[0];
+wire _10 = a.valid[0];
+always_comb begin // combinatorial b
+	b = a;
+end
+always_comb begin // combinatorial valid
+	valid = _2;
+end
+always_comb begin // combinatorial c
+	c = a;
+end
+always_comb begin // combinatorial n
+	n.v = a;
+	for(int _v0 = 0; _v0 < 2; _v0 = _v0 + 1) begin
+n.w.data[_v0] = _5[_v0];
+end
+	n.w.valid = _6;
+end
+always_comb begin // combinatorial n_out
+	n_out = n;
+end
+always_comb begin // combinatorial sz
+	sz[0] = _8;
+	sz[1] = _9;
+	sz[2] = _10;
+end
+endmodule // UseStructDefaultArgs #()
+
+// DefaultArgNotNeeded #()
+module DefaultArgNotNeeded(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic[1:0] b
+);
+
+/*mux_wire*/ logic _d_i;
+wire[1:0] _d_b;
+DefaultArgDivZero_A_0_B_2 d(
+	.clk(clk),
+	.i(_d_i),
+	.b(_d_b)
+);
+always_comb begin // combinatorial _d_i
+	_d_i = i;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	_d_i = _d_i;
+end
+always_comb begin // combinatorial b
+	b = _d_b;
+end
+endmodule // DefaultArgNotNeeded #()
+
+// DefaultArgDivZero #(A: 0, B: 2)
+module DefaultArgDivZero_A_0_B_2(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic[1:0] b
+);
+
+always_comb begin // combinatorial b
+	b[0] = i;
+	b[1] = i;
+end
+endmodule // DefaultArgDivZero #(A: 0, B: 2)
+
+// UseDefaultArgRecursion #()
+module UseDefaultArgRecursion(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic o
+);
+
+/*mux_wire*/ logic _r_i;
+wire _r_o;
+DefaultArgRecursion_N_3 r(
+	.clk(clk),
+	.i(_r_i),
+	.o(_r_o)
+);
+always_comb begin // combinatorial o
+	o = _r_o;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+always_comb begin // combinatorial _r_i
+	_r_i = i;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	_r_i = _r_i;
+end
+endmodule // UseDefaultArgRecursion #()
+
+// DefaultArgRecursion #(N: 3)
+module DefaultArgRecursion_N_3(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic o
+);
+
+/*mux_wire*/ logic _sub_i;
+wire _sub_o;
+DefaultArgRecursion_N_2 sub(
+	.clk(clk),
+	.i(_sub_i),
+	.o(_sub_o)
+);
+always_comb begin // combinatorial o
+	o = _sub_o;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+always_comb begin // combinatorial _sub_i
+	_sub_i = i;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	_sub_i = _sub_i;
+end
+endmodule // DefaultArgRecursion #(N: 3)
+
+// DefaultArgRecursion #(N: 2)
+module DefaultArgRecursion_N_2(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic o
+);
+
+/*mux_wire*/ logic _sub_i;
+wire _sub_o;
+DefaultArgRecursion_N_1 sub(
+	.clk(clk),
+	.i(_sub_i),
+	.o(_sub_o)
+);
+always_comb begin // combinatorial o
+	o = _sub_o;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+always_comb begin // combinatorial _sub_i
+	_sub_i = i;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	_sub_i = _sub_i;
+end
+endmodule // DefaultArgRecursion #(N: 2)
+
+// DefaultArgRecursion #(N: 1)
+module DefaultArgRecursion_N_1(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic o
+);
+
+/*mux_wire*/ logic _sub_i;
+wire _sub_o;
+DefaultArgRecursion_N_0 sub(
+	.clk(clk),
+	.i(_sub_i),
+	.o(_sub_o)
+);
+always_comb begin // combinatorial o
+	o = _sub_o;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+always_comb begin // combinatorial _sub_i
+	_sub_i = i;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	_sub_i = _sub_i;
+end
+endmodule // DefaultArgRecursion #(N: 1)
+
+// DefaultArgRecursion #(N: 0)
+module DefaultArgRecursion_N_0(
+	/* clock */ input clk,
+	input wire i,
+	output /*mux_wire*/ logic o
+);
+
+always_comb begin // combinatorial o
+	o = i;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+endmodule // DefaultArgRecursion #(N: 0)
+
+// UseDefaultAfterInferred #()
+module UseDefaultAfterInferred(
+	/* clock */ input clk,
+	input wire[4:0] x,
+	output /*mux_wire*/ logic[9:0] h_wide
+);
+
+/*mux_wire*/ logic[4:0] _h_a;
+wire[9:0] _h_wide;
+DefaultAfterInferred_WIDTH_5_OUT_10 h(
+	.clk(clk),
+	.a(_h_a),
+	.wide(_h_wide)
+);
+always_comb begin // combinatorial _h_a
+	_h_a = x;
+end
+always_comb begin // combinatorial h_wide
+	h_wide = _h_wide;
+end
+endmodule // UseDefaultAfterInferred #()
+
+// DefaultAfterInferred #(WIDTH: 5, OUT: 10)
+module DefaultAfterInferred_WIDTH_5_OUT_10(
+	/* clock */ input clk,
+	input wire[4:0] a,
+	output /*mux_wire*/ logic[9:0] wide
+);
+
+wire _1 = a[0];
+wire _2 = a[0];
+wire _3 = a[0];
+wire _4 = a[0];
+wire _5 = a[0];
+wire _6 = a[0];
+wire _7 = a[0];
+wire _8 = a[0];
+wire _9 = a[0];
+wire _10 = a[0];
+always_comb begin // combinatorial wide
+	wide[0] = _1;
+	wide[1] = _2;
+	wide[2] = _3;
+	wide[3] = _4;
+	wide[4] = _5;
+	wide[5] = _6;
+	wide[6] = _7;
+	wide[7] = _8;
+	wide[8] = _9;
+	wide[9] = _10;
+end
+endmodule // DefaultAfterInferred #(WIDTH: 5, OUT: 10)
+
+// UseDefaultArgs #()
+module UseDefaultArgs(
+	/* clock */ input clk,
+	input wire[7:0] x,
+	output /*mux_wire*/ logic[7:0] d_b,
+	output /*mux_wire*/ logic[18:0] d_wide,
+	output /*mux_wire*/ logic[3:0] e_b,
+	output /*mux_wire*/ logic[10:0] e_wide,
+	output /*mux_wire*/ logic[7:0] f_b,
+	output /*mux_wire*/ logic[18:0] f_wide,
+	output /*mux_wire*/ logic[7:0] g_b,
+	output /*mux_wire*/ logic[2:0] g_wide
+);
+
+genvar _g0;
+/*mux_wire*/ logic[7:0] _d_a;
+wire[7:0] _d_b;
+wire[18:0] _d_wide;
+wire[3:0] _4;
+generate
+for(_g0 = 0; _g0 < 4; _g0 = _g0 + 1) begin
+assign _4[_g0] = x[_g0];
+end
+endgenerate
+/*mux_wire*/ logic[3:0] _e_a;
+wire[3:0] _e_b;
+wire[10:0] _e_wide;
+/*mux_wire*/ logic[7:0] _f_a;
+wire[7:0] _f_b;
+wire[18:0] _f_wide;
+/*mux_wire*/ logic[7:0] _g_a;
+wire[7:0] _g_b;
+wire[2:0] _g_wide;
+DefaultArgs_WIDTH_8_OUT_16_PAD_1_2 d(
+	.clk(clk),
+	.a(_d_a),
+	.b(_d_b),
+	.wide(_d_wide)
+);
+DefaultArgs_WIDTH_4_OUT_8_PAD_1_2 e(
+	.clk(clk),
+	.a(_e_a),
+	.b(_e_b),
+	.wide(_e_wide)
+);
+DefaultArgs_WIDTH_8_OUT_16_PAD_1_2 f(
+	.clk(clk),
+	.a(_f_a),
+	.b(_f_b),
+	.wide(_f_wide)
+);
+DefaultArgs_WIDTH_8_OUT_3_PAD_0_0 g(
+	.clk(clk),
+	.a(_g_a),
+	.b(_g_b),
+	.wide(_g_wide)
+);
+always_comb begin // combinatorial _d_a
+	_d_a = x;
+end
+always_comb begin // combinatorial d_b
+	d_b = _d_b;
+end
+always_comb begin // combinatorial d_wide
+	d_wide = _d_wide;
+end
+always_comb begin // combinatorial _e_a
+	_e_a = _4;
+end
+always_comb begin // combinatorial e_b
+	e_b = _e_b;
+end
+always_comb begin // combinatorial e_wide
+	e_wide = _e_wide;
+end
+always_comb begin // combinatorial _f_a
+	_f_a = x;
+end
+always_comb begin // combinatorial f_b
+	f_b = _f_b;
+end
+always_comb begin // combinatorial f_wide
+	f_wide = _f_wide;
+end
+always_comb begin // combinatorial _g_a
+	_g_a = x;
+end
+always_comb begin // combinatorial g_b
+	g_b = _g_b;
+end
+always_comb begin // combinatorial g_wide
+	g_wide = _g_wide;
+end
+endmodule // UseDefaultArgs #()
+
+// DefaultArgs #(WIDTH: 8, OUT: 3, PAD: [0, 0])
+module DefaultArgs_WIDTH_8_OUT_3_PAD_0_0(
+	/* clock */ input clk,
+	input wire[7:0] a,
+	output /*mux_wire*/ logic[7:0] b,
+	output /*mux_wire*/ logic[2:0] wide
+);
+
+wire _2 = a[0];
+wire _3 = a[0];
+wire _4 = a[0];
+always_comb begin // combinatorial b
+	b = a;
+end
+always_comb begin // combinatorial wide
+	wide[0] = _2;
+	wide[1] = _3;
+	wide[2] = _4;
+end
+endmodule // DefaultArgs #(WIDTH: 8, OUT: 3, PAD: [0, 0])
+
+// DefaultArgs #(WIDTH: 4, OUT: 8, PAD: [1, 2])
+module DefaultArgs_WIDTH_4_OUT_8_PAD_1_2(
+	/* clock */ input clk,
+	input wire[3:0] a,
+	output /*mux_wire*/ logic[3:0] b,
+	output /*mux_wire*/ logic[10:0] wide
+);
+
+wire _2 = a[0];
+wire _3 = a[0];
+wire _4 = a[0];
+wire _5 = a[0];
+wire _6 = a[0];
+wire _7 = a[0];
+wire _8 = a[0];
+wire _9 = a[0];
+wire _10 = a[0];
+wire _11 = a[0];
+wire _12 = a[0];
+always_comb begin // combinatorial b
+	b = a;
+end
+always_comb begin // combinatorial wide
+	wide[0] = _2;
+	wide[1] = _3;
+	wide[2] = _4;
+	wide[3] = _5;
+	wide[4] = _6;
+	wide[5] = _7;
+	wide[6] = _8;
+	wide[7] = _9;
+	wide[8] = _10;
+	wide[9] = _11;
+	wide[10] = _12;
+end
+endmodule // DefaultArgs #(WIDTH: 4, OUT: 8, PAD: [1, 2])
+
+// DefaultArgs #(WIDTH: 8, OUT: 16, PAD: [1, 2])
+module DefaultArgs_WIDTH_8_OUT_16_PAD_1_2(
+	/* clock */ input clk,
+	input wire[7:0] a,
+	output /*mux_wire*/ logic[7:0] b,
+	output /*mux_wire*/ logic[18:0] wide
+);
+
+wire _2 = a[0];
+wire _3 = a[0];
+wire _4 = a[0];
+wire _5 = a[0];
+wire _6 = a[0];
+wire _7 = a[0];
+wire _8 = a[0];
+wire _9 = a[0];
+wire _10 = a[0];
+wire _11 = a[0];
+wire _12 = a[0];
+wire _13 = a[0];
+wire _14 = a[0];
+wire _15 = a[0];
+wire _16 = a[0];
+wire _17 = a[0];
+wire _18 = a[0];
+wire _19 = a[0];
+wire _20 = a[0];
+always_comb begin // combinatorial b
+	b = a;
+end
+always_comb begin // combinatorial wide
+	wide[0] = _2;
+	wide[1] = _3;
+	wide[2] = _4;
+	wide[3] = _5;
+	wide[4] = _6;
+	wide[5] = _7;
+	wide[6] = _8;
+	wide[7] = _9;
+	wide[8] = _10;
+	wide[9] = _11;
+	wide[10] = _12;
+	wide[11] = _13;
+	wide[12] = _14;
+	wide[13] = _15;
+	wide[14] = _16;
+	wide[15] = _17;
+	wide[16] = _18;
+	wide[17] = _19;
+	wide[18] = _20;
+end
+endmodule // DefaultArgs #(WIDTH: 8, OUT: 16, PAD: [1, 2])
 
 // StructLiteralInCondition #()
 module StructLiteralInCondition(

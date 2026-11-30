@@ -31,25 +31,118 @@ use crate::{
 
 use ibig::IBig;
 
-pub fn execute(
+/// The first part of executing a global: Executes just its parameters ([LinkInfo::parameter_instructions]).
+///
+/// Value arguments in `given_template_args` may be [Value::Unset]: these take the default value of their parameter.
+/// [ParametersExecuted::template_args] are then the arguments the global is actually instantiated with.
+///
+/// [execute_body] continues the execution.
+pub fn execute_parameters(
+    link_info: &LinkInfo,
+    globals: &LinkerGlobals,
+    linker_files: &LinkerFiles,
+    instantiator: &mut Instantiator,
+    given_template_args: &TVec<ConcreteTemplateArg>,
+) -> ParametersExecuted {
+    let start = Executed {
+        wires: FlatAlloc::new(),
+        submodules: FlatAlloc::new(),
+        generation_state: link_info
+            .instructions
+            .map(|(_, _)| SubModuleOrWire::Unassigned),
+        execution_status: Ok(()),
+        unique_name_producer: UniqueNames::new(),
+    };
+    ParametersExecuted(execute_block(
+        start,
+        link_info.parameter_instructions,
+        link_info,
+        globals,
+        linker_files,
+        instantiator,
+        given_template_args,
+    ))
+}
+
+/// Executes everything after the parameters. If executing the parameters failed, this does nothing.
+///
+/// `template_args` must be the [ParametersExecuted::template_args] of `parameters`
+pub fn execute_body(
+    parameters: ParametersExecuted,
+    link_info: &LinkInfo,
+    globals: &LinkerGlobals,
+    linker_files: &LinkerFiles,
+    instantiator: &mut Instantiator,
+    template_args: &TVec<ConcreteTemplateArg>,
+) -> Executed {
+    let ParametersExecuted(parameters) = parameters;
+    if parameters.execution_status.is_err() {
+        return parameters;
+    }
+    let body = link_info
+        .instructions
+        .range_since(link_info.parameter_instructions.1);
+    execute_block(
+        parameters,
+        body,
+        link_info,
+        globals,
+        linker_files,
+        instantiator,
+        template_args,
+    )
+}
+
+/// The state of a global after [execute_parameters]
+pub struct ParametersExecuted(Executed);
+
+impl ParametersExecuted {
+    pub fn did_error(&self) -> bool {
+        self.0.execution_status.is_err()
+    }
+    /// The arguments the global is instantiated with: The arguments that were given, plus the default values for those that weren't.
+    ///
+    /// Requires that executing the parameters succeeded.
+    pub fn template_args(
+        &self,
+        link_info: &LinkInfo,
+        given_template_args: &TVec<ConcreteTemplateArg>,
+    ) -> TVec<ConcreteTemplateArg> {
+        assert!(!self.did_error());
+        link_info
+            .parameters
+            .map2(given_template_args, |(_, param, given)| match &param.kind {
+                TemplateKind::Type(_) => TemplateKind::Type(given.unwrap_type().clone()),
+                TemplateKind::Value(v) => {
+                    let value = self.0.generation_state[v.declaration_instruction]
+                        .unwrap_generation_value();
+                    TemplateKind::Value(value.clone().into())
+                }
+            })
+    }
+}
+
+/// Continues the execution `so_far` with the instructions in `block`
+fn execute_block(
+    so_far: Executed,
+    block: FlatIDRange,
     link_info: &LinkInfo,
     globals: &LinkerGlobals,
     linker_files: &LinkerFiles,
     instantiator: &mut Instantiator,
     working_on_template_args: &TVec<ConcreteTemplateArg>,
 ) -> Executed {
+    assert!(so_far.execution_status.is_ok());
     let mut context = ExecutionContext {
         generation_state: GenerationState {
             link_info,
-            generation_state: link_info
-                .instructions
-                .map(|(_, _)| SubModuleOrWire::Unassigned),
+            generation_state: so_far.generation_state,
         },
         //type_value_substitutor: Default::default(),
         condition_stack: Vec::new(),
-        wires: FlatAlloc::new(),
-        submodules: FlatAlloc::new(),
-        unique_name_producer: UniqueNames::new(),
+        wires: so_far.wires,
+        submodules: so_far.submodules,
+        unique_name_producer: so_far.unique_name_producer,
         working_on_template_args,
         link_info,
         globals,
@@ -57,7 +150,7 @@ pub fn execute(
         instantiator,
     };
 
-    let execution_status = context.instantiate_code_block(link_info.instructions.id_range());
+    let execution_status = context.instantiate_code_block(block);
 
     Executed {
         wires: context.wires,
@@ -405,7 +498,8 @@ impl<'l> ExecutionContext<'l> {
                     let global_ref = match wr_typ {
                         Some(WrittenType::Named(wr_named)) => {
                             assert_eq!(wr_named.id, name.id);
-                            self.execute_global_ref(wr_named)?
+                            let global_ref = self.execute_global_ref(wr_named)?;
+                            return self.written_named_type(wr_named, global_ref);
                         }
                         None => ConcreteGlobalReference {
                             id: name.id,
@@ -470,6 +564,54 @@ impl<'l> ExecutionContext<'l> {
                 )))
             }
         })
+    }
+
+    /// The type that `wr_named` describes, of which `global_ref` are the executed arguments.
+    ///
+    /// Arguments of a struct that are left to their default value are never inferred, so they are computed right here.
+    /// That requires executing the parameters of the struct, for which all its other arguments must be known.
+    fn written_named_type(
+        &mut self,
+        wr_named: &GlobalReference<TypeUUID>,
+        global_ref: ConcreteGlobalReference<TypeUUID>,
+    ) -> ExecutionResult<ConcreteType> {
+        let parameters = &self.globals.types[global_ref.id].link_info.parameters;
+        if !global_ref.leaves_args_to_default(parameters) {
+            return Ok(ConcreteType::new_named(global_ref));
+        }
+        let type_span = wr_named.get_total_span();
+        let Some(request) = global_ref.to_instantiation_request(parameters) else {
+            return Err(CompileError::error(
+                type_span,
+                format!(
+                    "To use the default arguments of a struct, all its other arguments must be fully specified: {}",
+                    global_ref.display(self.globals)
+                ),
+            ));
+        };
+        request
+            .report_if_errors(
+                self.globals,
+                "To use the default arguments of a struct, all its other arguments must be valid",
+            )
+            .map_err(|e| CompileError::error(type_span, e))?;
+
+        let request_name = request.display(self.globals).to_string();
+        let instance = self
+            .instantiator
+            .instantiate_struct(self.globals, self.linker_files, request)
+            .map_err(|err| {
+                let reason = match err {
+                    InstantiateError::ErrorInModule => format!(
+                        "Could not instantiate the struct type '{request_name}' due to errors in the struct"
+                    ),
+                    InstantiateError::RecursionLimitExceeded { message } => message,
+                };
+                CompileError::error(type_span, reason)
+            })?;
+        let typ = ConcreteType::new_named(instance.global_ref.deref().clone());
+        typ.unwrap_struct_instance_cache().set(instance);
+        Ok(typ)
     }
 
     /// Uses the current context to turn a [AbstractRankedType] + maybe [WrittenType] into a [ConcreteType].
@@ -1505,6 +1647,47 @@ impl<'l> ExecutionContext<'l> {
         })
     }
 
+    /// The value that was given for a value parameter. None if it is left to the parameter's default value
+    fn given_value_argument(&self, template_id: TemplateID) -> Option<&'l Value> {
+        let arg = self.working_on_template_args[template_id]
+            .unwrap_value()
+            .unwrap();
+        if let Value::Unset = arg {
+            assert!(
+                self.link_info.parameters[template_id]
+                    .default_value()
+                    .is_some()
+            );
+            None
+        } else {
+            Some(arg)
+        }
+    }
+
+    /// Runs the default value of a parameter for which no argument was given. See [crate::typing::template::GenerativeParameterKind::default_value]
+    fn instantiate_parameter_default(
+        &mut self,
+        param_decl: &Declaration,
+        param_decl_id: FlatID,
+        default_value: FlatIDRange,
+    ) -> ExecutionResult<()> {
+        self.instantiate_code_block(default_value)?;
+
+        let_unwrap!(
+            SubModuleOrWire::CompileTimeValue(value),
+            &mut self.generation_state[param_decl_id]
+        );
+        // The same requirement as for arguments that are given, see [Self::execute_global_ref]
+        value.fix_grown_array_sizes();
+        if value.has_unknown_size() {
+            return Err(CompileError::error(
+                param_decl.name_span,
+                "Template arguments must be arrays of known size",
+            ));
+        }
+        Ok(())
+    }
+
     fn instantiate_declaration(
         &mut self,
         wire_decl: &Declaration,
@@ -1514,14 +1697,12 @@ impl<'l> ExecutionContext<'l> {
 
         Ok(if wire_decl.decl_kind.is_generative() {
             let mut value = typ.get_initial_val();
-            if let DeclarationKind::TemplateParameter(template_id) = wire_decl.decl_kind {
+            if let DeclarationKind::TemplateParameter(template_id) = wire_decl.decl_kind
+                && let Some(arg) = self.given_value_argument(template_id)
+            {
                 // Template parameters start out as the value given at the instantiation site. Like any
                 // generative write, that value must fit the declared type
-                let arg = self.working_on_template_args[template_id]
-                    .unwrap_value()
-                    .unwrap()
-                    .clone();
-                assign_checked(&mut value, arg, wire_decl.decl_span)?;
+                assign_checked(&mut value, arg.clone(), wire_decl.decl_span)?;
             }
             SubModuleOrWire::CompileTimeValue(value)
         } else {
@@ -1999,7 +2180,23 @@ impl<'l> ExecutionContext<'l> {
                     }
                 }
                 Instruction::Declaration(wire_decl) => {
-                    self.instantiate_declaration(wire_decl, original_instruction)?
+                    let declared = self.instantiate_declaration(wire_decl, original_instruction)?;
+                    if let DeclarationKind::TemplateParameter(template_id) = wire_decl.decl_kind
+                        && let Some(default_value) =
+                            self.link_info.parameters[template_id].default_value()
+                    {
+                        self.generation_state[original_instruction] = declared;
+                        if self.given_value_argument(template_id).is_none() {
+                            self.instantiate_parameter_default(
+                                wire_decl,
+                                original_instruction,
+                                default_value,
+                            )?;
+                        }
+                        instruction_range.skip_to(default_value.1);
+                        continue;
+                    }
+                    declared
                 }
                 Instruction::Expression(expr) => {
                     self.instantiate_expression(expr, original_instruction)?

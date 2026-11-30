@@ -1188,10 +1188,15 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
         // And now instantiate the modules we can
         sm_ids.retain(|id| {
             let sm = &self.submodules[*id];
+            let sm_md = &self.globals[sm.refers_to.id];
 
-            // Doing can_fully_substitute first saves on quite a few clones. TODO remove once we switch to unifyable_cell.rs, as that can do fully_substitute without needing &mut.
-            if unifier.fully_substitute_recurse(&sm.refers_to) {
-                recursive_submodules_to_instantiate.push((*id, sm.refers_to.clone()));
+            // Arguments that are left to their default value stay unknown until [Self::apply_instantiated_submodule]
+            let _ = unifier.fully_substitute_recurse(&sm.refers_to);
+            if let Some(request) = sm
+                .refers_to
+                .to_instantiation_request(&sm_md.link_info.parameters)
+            {
+                recursive_submodules_to_instantiate.push((*id, request));
 
                 false
             } else {
@@ -1228,6 +1233,18 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
 
         sm.instance.set(instance).unwrap();
         let instance = sm.instance.get().unwrap();
+
+        // The instance knows the values of the arguments that were left to their default
+        for (_, arg, instance_arg) in crate::alloc::zip_eq(
+            &sm.refers_to.template_args,
+            &instance.global_ref.template_args,
+        ) {
+            if let TemplateKind::Value((arg, instance_arg)) = arg.and_by_ref(instance_arg) {
+                unifier.unify(arg, instance_arg).expect(
+                    "Given arguments are what was instantiated, and default arguments are never inferred",
+                );
+            }
+        }
         for (_port_id, concrete_port, source_code_port, connecting_wire) in
             zip_eq3(&instance.interface_ports, &sub_module.ports, &sm.port_map)
         {
