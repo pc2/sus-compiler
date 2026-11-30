@@ -1079,39 +1079,38 @@ impl LinkInfo {
         })
     }
 }
-impl Module {
+impl LinkInfo {
+    /// `latency_domains` are those of the module this is, to also print the latency domain of the interface. As with [Self::display_decl]
     pub fn display_interface_info(
         &self,
+        latency_domains: Option<&FlatAlloc<LatencyDomainInfo, LatDomIDMarker>>,
         interface: &ActionDeclaration,
         file_text: &FileText,
-        may_print_domain: bool,
     ) -> impl Display {
-        let latency_domains = may_print_domain.then_some(&self.latency_domains);
         let domain = display_latency_domain(latency_domains, interface.latency_domain);
         let action_kind = interface.action_kind;
         let name = &file_text[interface.name_span];
-        let lat_spec = self
-            .link_info
-            .display_latency(&interface.latency_specifier, file_text);
+        let lat_spec = self.display_latency(&interface.latency_specifier, file_text);
         from_fn(move |f| {
             write!(f, "{domain}{action_kind} {name}{lat_spec}:")?;
             for decl_id in &interface.inputs {
-                let port_decl = self.link_info.instructions[*decl_id].unwrap_declaration();
-                let port_info = self.link_info.display_decl(None, port_decl, file_text);
+                let port_decl = self.instructions[*decl_id].unwrap_declaration();
+                let port_info = self.display_decl(None, port_decl, file_text);
                 write!(f, "\n\t{port_info}")?;
             }
             if !interface.outputs.is_empty() {
                 write!(f, "\n\t->")?;
                 for decl_id in &interface.outputs {
-                    let port_decl = self.link_info.instructions[*decl_id].unwrap_declaration();
-                    let port_info = self.link_info.display_decl(None, port_decl, file_text);
+                    let port_decl = self.instructions[*decl_id].unwrap_declaration();
+                    let port_info = self.display_decl(None, port_decl, file_text);
                     write!(f, "\n\t{port_info}")?;
                 }
             }
             Ok(())
         })
     }
-
+}
+impl Module {
     pub fn display_all_ports_info<'s>(&'s self, file_text: &'s FileText) -> impl Display {
         let full_name_with_args = self
             .link_info
@@ -1131,7 +1130,9 @@ impl Module {
                     match field.declaration_instruction {
                         Some(FieldDeclKind::Action(decl_id)) => {
                             let interface = self.link_info.instructions[decl_id].unwrap_interface();
-                            let info = self.display_interface_info(interface, file_text, false);
+                            let info = self
+                                .link_info
+                                .display_interface_info(None, interface, file_text);
                             write!(f, "\n{info}")?;
                         }
                         Some(FieldDeclKind::SinglePort(decl_id)) => {

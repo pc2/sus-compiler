@@ -166,16 +166,22 @@ impl HoverCollector<'_> {
         interface_id: FlatID,
         instantiated_modules: &[&InstantiatedModule],
     ) {
-        let md = &linker.modules[in_global.unwrap_module()];
-        let interface_decl = md.link_info.instructions[interface_id].unwrap_interface();
+        // Actions in structs and constants are an error, but they can still be hovered over
+        let link_info = &linker.globals[in_global];
+        let interface_decl = link_info.instructions[interface_id].unwrap_interface();
 
+        let latency_domains = match in_global {
+            GlobalObj::Module(md_id) => Some(&linker.modules[md_id].latency_domains),
+            GlobalObj::Type(_) | GlobalObj::Constant(_) => None,
+        };
         self.sus_code(
-            md.display_interface_info(
-                interface_decl,
-                &linker.files[md.link_info.span.file].file_text,
-                true,
-            )
-            .to_string(),
+            link_info
+                .display_interface_info(
+                    latency_domains,
+                    interface_decl,
+                    &linker.files[link_info.span.file].file_text,
+                )
+                .to_string(),
         );
 
         self.gather_interface_hover_infos(in_global, interface_id, instantiated_modules);
@@ -188,10 +194,8 @@ impl HoverCollector<'_> {
         submodule_id: FlatID,
         instantiated_modules: &[&InstantiatedModule],
     ) {
-        // Submodules can only exist within Modules
-        let md_id = in_global.unwrap_module();
-        let submod_inst =
-            linker.modules[md_id].link_info.instructions[submodule_id].unwrap_submodule();
+        // Submodules in structs and constants are an error, but they can still be hovered over
+        let submod_inst = linker.globals[in_global].instructions[submodule_id].unwrap_submodule();
         let submodule = &linker.modules[submod_inst.module_ref.id];
 
         self.sus_code(format!(
@@ -336,12 +340,13 @@ pub fn hover(info: LocationInfo, linker: &Linker) -> Vec<MarkedString> {
                         let interface_decl = md.link_info.instructions[decl_id].unwrap_interface();
 
                         hover.sus_code(
-                            md.display_interface_info(
-                                interface_decl,
-                                &linker.files[md.link_info.span.file].file_text,
-                                true,
-                            )
-                            .to_string(),
+                            md.link_info
+                                .display_interface_info(
+                                    Some(&md.latency_domains),
+                                    interface_decl,
+                                    &linker.files[md.link_info.span.file].file_text,
+                                )
+                                .to_string(),
                         );
                     }
                     Some(FieldDeclKind::SinglePort(decl_id)) => {

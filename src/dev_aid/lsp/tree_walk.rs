@@ -161,11 +161,16 @@ impl<'linker> LocationInfo<'linker> {
         in_global: GlobalUUID,
         interface_decl_id: FlatID,
     ) -> RefersTo<'linker> {
-        let md = &linker.modules[in_global.unwrap_module()];
-        let interface_decl = md.link_info.instructions[interface_decl_id].unwrap_interface();
-        match interface_decl.field_id {
-            Some(field_id) => RefersTo::Field(in_global, &md.fields[field_id], field_id),
-            None => RefersTo::LocalAction(in_global, interface_decl, interface_decl_id),
+        let link_info = &linker.globals[in_global];
+        let interface_decl = link_info.instructions[interface_decl_id].unwrap_interface();
+        match (in_global, interface_decl.field_id) {
+            (GlobalObj::Module(md_id), Some(field_id)) => {
+                RefersTo::Field(in_global, &linker.modules[md_id].fields[field_id], field_id)
+            }
+            // Only modules have [Field]s. An action in a struct or constant is an error, but it is still in the instructions
+            (GlobalObj::Type(_) | GlobalObj::Constant(_), _) | (_, None) => {
+                RefersTo::LocalAction(in_global, interface_decl, interface_decl_id)
+            }
         }
     }
     pub fn refers_to(&self, linker: &'linker Linker) -> Option<RefersTo<'linker>> {
