@@ -275,6 +275,8 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseStructDefaultArgDivZero #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate StructDefaultArgContainsItself #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseStructDefaultArgContainsItself #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated test_number_digit_separators #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated test_float_digit_separators #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -9194,6 +9196,8 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for DefaultArgNotNeeded #() as "DefaultArgNotNeeded"
 [INFO  sus_compiler::codegen] Code generated for UseStructDefaultArgs #() as "UseStructDefaultArgs"
 [INFO  sus_compiler::codegen] Code generated for StructDefaultArgsLiteral #() as "StructDefaultArgsLiteral"
+[INFO  sus_compiler::codegen] Code generated for test_number_digit_separators #() as "test_number_digit_separators"
+[INFO  sus_compiler::codegen] Code generated for test_float_digit_separators #() as "test_float_digit_separators"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

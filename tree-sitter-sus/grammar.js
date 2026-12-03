@@ -465,7 +465,7 @@ module.exports = grammar({
         // Negative ints are instead handled by detecting a (unary_op "-" (number))
         number: $ => /\d[\d_]*/,
         // Negative floats are instead handled by detecting a (unary_op "-" (float))
-        float: $ => /\d*\.\d+([eE][-+]?\d+)?d?/,
+        float: $ => /(\d[\d_]*)?\.\d[\d_]*([eE][-+]?\d[\d_]*)?d?/,
         string: $ => /\"(?:[^\\\"\n]|(?:\\.))*\"/,
         bool_array_literal: $ => /\d+'[\p{Alphabetic}_\p{Decimal_Number}]+/,
         /*bool_array_literal: $ => seq(

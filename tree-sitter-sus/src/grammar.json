@@ -3221,7 +3221,7 @@
     },
     "float": {
       "type": "PATTERN",
-      "value": "\\d*\\.\\d+([eE][-+]?\\d+)?d?"
+      "value": "(\\d[\\d_]*)?\\.\\d[\\d_]*([eE][-+]?\\d[\\d_]*)?d?"
     },
     "string": {
       "type": "PATTERN",

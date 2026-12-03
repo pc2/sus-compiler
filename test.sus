@@ -2223,3 +2223,15 @@ module UseStructDefaultArgContainsItself {
 	input StructDefaultArgContainsItself a
 	output bool o = a.data[0]
 }
+
+// #207: `_` digit separators in integer literals
+module test_number_digit_separators {
+	input int#(0..16)[2_2] mem
+	output int o = 1_000 + -2_0 + mem[1_5]
+}
+module test_float_digit_separators {
+	output float f_a'0 = 1_000.000_5
+	output float f_b'0 = -2_0.5e1_0
+	output double d_a'0 = 1_0.2_5e-0_3d
+	output double d_b'0 = -.5_0d
+}

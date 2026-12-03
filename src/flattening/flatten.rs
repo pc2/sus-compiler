@@ -1330,10 +1330,12 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
         let source = match kind {
             kind!("number") => {
                 let text = &cursor.file_data.file_text[expr_span];
-                ExpressionSource::Literal(Value::Integer(UBig::from_str(text).unwrap().into()))
+                ExpressionSource::Literal(Value::Integer(
+                    UBig::from_str(&text.replace('_', "")).unwrap().into(),
+                ))
             }
             kind!("float") => {
-                let text = &cursor.file_data.file_text[expr_span];
+                let text = &cursor.file_data.file_text[expr_span].replace('_', "");
                 if let Some(text) = text.strip_suffix('d') {
                     ExpressionSource::Literal(Value::Double(NotNan::from_str(text).unwrap()))
                 } else {
@@ -1370,11 +1372,11 @@ impl<'l, 'c: 'l> FlatteningContext<'l, '_> {
                     (UnaryOperator::Negate, kind!("number")) => {
                         let text = &cursor.file_data.file_text[cursor.span()];
                         ExpressionSource::Literal(Value::Integer(-IBig::from(
-                            UBig::from_str(text).unwrap(),
+                            UBig::from_str(&text.replace('_', "")).unwrap(),
                         )))
                     }
                     (UnaryOperator::Negate, kind!("float")) => {
-                        let text = &cursor.file_data.file_text[cursor.span()];
+                        let text = &cursor.file_data.file_text[cursor.span()].replace('_', "");
                         if let Some(text) = text.strip_suffix('d') {
                             ExpressionSource::Literal(Value::Double(
                                 -NotNan::from_str(text).unwrap(),

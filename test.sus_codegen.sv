@@ -4174,6 +4174,44 @@ always_ff @(posedge clk) begin // latency mul1
 end
 endmodule // example_md #()
 
+// test_float_digit_separators #()
+module test_float_digit_separators(
+	/* clock */ input clk,
+	output /*mux_wire*/ logic[31:0] f_a,
+	output /*mux_wire*/ logic[31:0] f_b,
+	output /*mux_wire*/ logic[63:0] d_a,
+	output /*mux_wire*/ logic[63:0] d_b
+);
+
+always_comb begin // combinatorial f_a
+	f_a = 32'h447a0008 /* 1000.0005 */;
+end
+always_comb begin // combinatorial f_b
+	f_b = 32'hd23eebcf /* -205000000000.0 */;
+end
+always_comb begin // combinatorial d_a
+	d_a = 64'h3f84fdf3b645a1cb /* 0.01025 */;
+end
+always_comb begin // combinatorial d_b
+	d_b = 64'hbfe0000000000000 /* -0.5 */;
+end
+endmodule // test_float_digit_separators #()
+
+// test_number_digit_separators #()
+module test_number_digit_separators(
+	/* clock */ input clk,
+	input wire[3:0] mem[0:21],
+	output /*mux_wire*/ logic[9:0] o
+);
+
+wire[3:0] _1 = mem[15];
+wire[9:0] _3;
+assign _3 = 10'd980 + _1;
+always_comb begin // combinatorial o
+	o = _3;
+end
+endmodule // test_number_digit_separators #()
+
 // StructDefaultArgsLiteral #()
 module StructDefaultArgsLiteral(
 	/* clock */ input clk,
