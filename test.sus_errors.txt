@@ -277,6 +277,10 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate UseStructDefaultArgContainsItself #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated test_number_digit_separators #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated test_float_digit_separators #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ActionForInlineAccess #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated TriggerForInlineAccess #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_action_on_inline_module #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_bind_trigger_on_inline_module #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -501,6 +505,8 @@
 [ERROR sus_compiler::compiler_top] Cannot instantiate StructDefaultArgsErrUnknownOthers due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate UseStructDefaultArgDivZero due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate UseStructDefaultArgContainsItself due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate test_call_action_on_inline_module due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate test_bind_trigger_on_inline_module due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate generative due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate assignment_producer due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_various_assignments due to errors
@@ -6070,6 +6076,34 @@ Error: Could not instantiate the struct type 'StructDefaultArgContainsItself #()
       │           ───────────────┬──────────────  
       │                          ╰──────────────── Could not instantiate the struct type 'StructDefaultArgContainsItself #()' due to errors in the struct
 ──────╯
+Warning: Not Instantiating test_call_action_on_inline_module #() due to abstract typing errors
+      ╭─[ test.sus:2246:8 ]
+      │
+ 2246 │ module test_call_action_on_inline_module {
+      │        ────────────────┬────────────────  
+      │                        ╰────────────────── Not Instantiating test_call_action_on_inline_module #() due to abstract typing errors
+──────╯
+Error: Cannot perform any accesses on an inline declared module. Declare it on a separate line!
+      ╭─[ test.sus:2247:24 ]
+      │
+ 2247 │     ActionForInlineAccess.a()
+      │                           ┬  
+      │                           ╰── Cannot perform any accesses on an inline declared module. Declare it on a separate line!
+──────╯
+Warning: Not Instantiating test_bind_trigger_on_inline_module #() due to abstract typing errors
+      ╭─[ test.sus:2249:8 ]
+      │
+ 2249 │ module test_bind_trigger_on_inline_module {
+      │        ─────────────────┬────────────────  
+      │                         ╰────────────────── Not Instantiating test_bind_trigger_on_inline_module #() due to abstract typing errors
+──────╯
+Error: Cannot perform any accesses on an inline declared module. Declare it on a separate line!
+      ╭─[ test.sus:2250:30 ]
+      │
+ 2250 │     when TriggerForInlineAccess.t {}
+      │                                 ┬  
+      │                                 ╰── Cannot perform any accesses on an inline declared module. Declare it on a separate line!
+──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
     │
@@ -9198,6 +9232,8 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for StructDefaultArgsLiteral #() as "StructDefaultArgsLiteral"
 [INFO  sus_compiler::codegen] Code generated for test_number_digit_separators #() as "test_number_digit_separators"
 [INFO  sus_compiler::codegen] Code generated for test_float_digit_separators #() as "test_float_digit_separators"
+[INFO  sus_compiler::codegen] Code generated for ActionForInlineAccess #() as "ActionForInlineAccess"
+[INFO  sus_compiler::codegen] Code generated for TriggerForInlineAccess #() as "TriggerForInlineAccess"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

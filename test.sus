@@ -2235,3 +2235,17 @@ module test_float_digit_separators {
 	output double d_a'0 = 1_0.2_5e-0_3d
 	output double d_b'0 = -.5_0d
 }
+
+// Calls and conditional bindings on inline declared modules must be linted, not ICE in execute
+module ActionForInlineAccess {
+	action a
+}
+module TriggerForInlineAccess {
+	trigger t
+}
+module test_call_action_on_inline_module {
+	ActionForInlineAccess.a()
+}
+module test_bind_trigger_on_inline_module {
+	when TriggerForInlineAccess.t {}
+}

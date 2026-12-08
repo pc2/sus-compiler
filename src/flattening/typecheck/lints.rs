@@ -26,6 +26,7 @@ pub fn perform_lints(pass: &mut LinkerPass, errors: &ErrorCollector, linker_file
     ctx.extern_may_not_have_type_template_args();
     ctx.extern_must_declare_abs_lats();
     ctx.lint_instructions();
+    ctx.no_accesses_on_inline_modules();
     ctx.find_unused_variables();
     ctx.no_duplicate_ports();
     ctx.check_unsynthesizeable_types();
@@ -147,12 +148,7 @@ impl LintContext<'_> {
                         .info_obj(&self.globals.get_constant(cst.id).link_info);
                 }
             }
-            WireReferenceRoot::NamedModule(_global_md) => {
-                if let Some(first_path_elem) = wire_ref.path.first() {
-                    self.errors.error(first_path_elem.get_span(), "Cannot perform any accesses on an inline declared module. Declare it on a separate line!");
-                }
-            }
-            WireReferenceRoot::Error => {}
+            WireReferenceRoot::NamedModule(_) | WireReferenceRoot::Error => {}
         }
         for pe in &wire_ref.path {
             match pe {
@@ -257,6 +253,32 @@ impl LintContext<'_> {
                 Instruction::IfStatement(_)
                 | Instruction::ForStatement(_)
                 | Instruction::Action(_) => {}
+            }
+        }
+    }
+
+    /// An inline declared module (`MyMod(a)`) can only be called through its main interface.
+    /// Any field or array access on it (`MyMod.port`, `MyMod.action()`, `when MyMod.trigger`) is an error,
+    /// whether it is read, written, called or bound.
+    fn no_accesses_on_inline_modules(&self) {
+        for (_, instr) in &self.working_on.instructions {
+            let Instruction::Expression(expr) = instr else {
+                continue;
+            };
+            let writes = match &expr.output {
+                ExpressionOutput::MultiWrite(writes) => writes.as_slice(),
+                ExpressionOutput::SubExpression(_) => &[],
+            };
+            let source_ref = match &expr.source {
+                ExpressionSource::WireRef(wire_ref) => Some(wire_ref),
+                _ => None,
+            };
+            for wire_ref in source_ref.into_iter().chain(writes.iter().map(|wr| &wr.to)) {
+                if let WireReferenceRoot::NamedModule(_) = &wire_ref.root
+                    && let Some(first_path_elem) = wire_ref.path.first()
+                {
+                    self.errors.error(first_path_elem.get_span(), "Cannot perform any accesses on an inline declared module. Declare it on a separate line!");
+                }
             }
         }
     }

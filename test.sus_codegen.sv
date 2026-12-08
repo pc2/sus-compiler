@@ -4174,6 +4174,29 @@ always_ff @(posedge clk) begin // latency mul1
 end
 endmodule // example_md #()
 
+// TriggerForInlineAccess #()
+module TriggerForInlineAccess(
+	/* clock */ input clk,
+	output /*mux_wire*/ logic t
+);
+
+always_comb begin // combinatorial t
+	t = 1'b0;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	t = t;
+end
+endmodule // TriggerForInlineAccess #()
+
+// ActionForInlineAccess #()
+module ActionForInlineAccess(
+	/* clock */ input clk,
+	input wire a
+);
+
+// PATCH XRT 2.16 over-zealous empty module DRC
+initial begin end
+endmodule // ActionForInlineAccess #()
+
 // test_float_digit_separators #()
 module test_float_digit_separators(
 	/* clock */ input clk,
