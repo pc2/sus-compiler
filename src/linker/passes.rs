@@ -309,7 +309,11 @@ impl<TemplateT> ErrorInfoObject for &RemoteFn<'_, TemplateT> {
     fn make_info(self) -> Option<ErrorInfo> {
         Some(ErrorInfo {
             span: self.fn_decl.name_span,
-            info: format!("Interface '{}' defined here", self.fn_decl.name),
+            info: format!(
+                "{} '{}' defined here",
+                self.fn_decl.action_kind.kind_capitalized(),
+                self.fn_decl.name
+            ),
         })
     }
 }

@@ -2249,3 +2249,23 @@ module test_call_action_on_inline_module {
 module test_bind_trigger_on_inline_module {
 	when TriggerForInlineAccess.t {}
 }
+
+// Calling a submodule's trigger must be rejected by the typechecker, not ICE in execute
+module TriggerWithArgsForCall {
+	trigger t : int#(0..8) v
+	action a : int#(0..8) x {
+		t(x)
+	}
+}
+module test_call_submodule_trigger {
+	TriggerForInlineAccess m
+	m.t()
+}
+module test_call_submodule_trigger_with_args {
+	TriggerWithArgsForCall m
+	m.t(3)
+}
+module test_call_submodule_array_trigger {
+	TriggerForInlineAccess[3] ms
+	ms[1].t()
+}

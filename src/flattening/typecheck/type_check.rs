@@ -547,6 +547,21 @@ impl<'l> TypeCheckingContext<'l> {
         whole_func_span: Span,
         mut to_spans_iter: impl ExactSizeIterator<Item = Span>,
     ) {
+        // A submodule's trigger is fired by the submodule, its condition is an output port. The parent can only bind it.
+        // The reverse, calling a local action, is rejected by the lints
+        if let (LocalOrRemoteParentModule::Remote(_), ActionKind::Trigger(_)) =
+            (&interface.parent, &interface.fn_decl.action_kind)
+        {
+            let func_span = self.instructions[func_call.func_wire_ref]
+                .unwrap_expression()
+                .span;
+            let name = &interface.fn_decl.name;
+            let err = format!(
+                "Can only call a submodule's actions. '{name}' is a trigger, which the submodule fires. Bind it with `when` instead"
+            );
+            self.errors.error(func_span, err).info_obj(interface);
+        }
+
         let arg_count = func_call.arguments.len();
         let expected_arg_count = interface.fn_decl.inputs.len();
 

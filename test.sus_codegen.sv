@@ -4174,6 +4174,26 @@ always_ff @(posedge clk) begin // latency mul1
 end
 endmodule // example_md #()
 
+// TriggerWithArgsForCall #()
+module TriggerWithArgsForCall(
+	/* clock */ input clk,
+	output /*mux_wire*/ logic t,
+	output /*mux_wire*/ logic[2:0] v,
+	input wire a,
+	input wire[2:0] x
+);
+
+always_comb begin // combinatorial t
+	t = 1'b0;
+	if(a) t = 1'b1;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	t = t;
+end
+always_comb begin // combinatorial v
+	v = x;
+end
+endmodule // TriggerWithArgsForCall #()
+
 // TriggerForInlineAccess #()
 module TriggerForInlineAccess(
 	/* clock */ input clk,

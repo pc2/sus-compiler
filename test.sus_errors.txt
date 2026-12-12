@@ -281,6 +281,10 @@
 [INFO  sus_compiler::instantiation::instantiator] Instantiated TriggerForInlineAccess #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_action_on_inline_module #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_bind_trigger_on_inline_module #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated TriggerWithArgsForCall #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_trigger #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_trigger_with_args #()
+[ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_array_trigger #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -507,6 +511,9 @@
 [ERROR sus_compiler::compiler_top] Cannot instantiate UseStructDefaultArgContainsItself due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_call_action_on_inline_module due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_bind_trigger_on_inline_module due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate test_call_submodule_trigger due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate test_call_submodule_trigger_with_args due to errors
+[ERROR sus_compiler::compiler_top] Cannot instantiate test_call_submodule_array_trigger due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate generative due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate assignment_producer due to errors
 [ERROR sus_compiler::compiler_top] Cannot instantiate test_various_assignments due to errors
@@ -1158,7 +1165,7 @@ Error: Excess argument. Function takes 1 args, but 2 were passed.
      │
   42 │     action push'0 : T push_data'0 {
      │            ──┬─  
-     │              ╰─── Interface 'push' defined here
+     │              ╰─── Action 'push' defined here
 ─────╯
 Warning: Not Instantiating write_to_generative_through_when #() due to abstract typing errors
      ╭─[ test.sus:217:8 ]
@@ -3449,7 +3456,7 @@ Error: The outputs of trigger 't' are inputs of this module and cannot be bound.
       │
  1227 │     trigger t : int v -> int r
       │             ┬  
-      │             ╰── Interface 't' defined here
+      │             ╰── Trigger 't' defined here
 ──────╯
 Warning: Unused Variable: This variable does not affect the output ports of this module
       ╭─[ test.sus:1228:25 ]
@@ -3476,7 +3483,7 @@ Error: Can only bind a submodule's triggers. 'write' is an action
       │
  1122 │     action write : int#(0..DEPTH) wr_addr, T wr_data
       │            ──┬──  
-      │              ╰──── Interface 'write' defined here
+      │              ╰──── Action 'write' defined here
 ──────╯
 Warning: Unused Variable: This variable does not affect the output ports of this module
       ╭─[ test.sus:1234:28 ]
@@ -3510,7 +3517,7 @@ Error: Too few bindings. This interface provides 2 writable bindings, but 1 were
       │
  1237 │     action f : int x -> int y, int z
       │            ┬  
-      │            ╰── Interface 'f' defined here
+      │            ╰── Action 'f' defined here
 ──────╯
 Warning: Not Instantiating PartialReadOnlyMismatch #() due to abstract typing errors
       ╭─[ test.sus:1242:8 ]
@@ -3551,7 +3558,7 @@ Error: Too few bindings. This interface provides 2 read-only bindings, but 1 wer
       │
  1243 │     action f : int x, int w -> int y
       │            ┬  
-      │            ╰── Interface 'f' defined here
+      │            ╰── Action 'f' defined here
 ──────╯
 Error: Some parameters of 'x' were still unknown: int #(FROM: ?, TO: ?)
       ╭─[ test.sus:1247:19 ]
@@ -6104,6 +6111,66 @@ Error: Cannot perform any accesses on an inline declared module. Declare it on a
       │                                 ┬  
       │                                 ╰── Cannot perform any accesses on an inline declared module. Declare it on a separate line!
 ──────╯
+Warning: Not Instantiating test_call_submodule_trigger #() due to abstract typing errors
+      ╭─[ test.sus:2260:8 ]
+      │
+ 2260 │ module test_call_submodule_trigger {
+      │        ─────────────┬─────────────  
+      │                     ╰─────────────── Not Instantiating test_call_submodule_trigger #() due to abstract typing errors
+──────╯
+Error: Can only call a submodule's actions. 't' is a trigger, which the submodule fires. Bind it with `when` instead
+      ╭─[ test.sus:2262:2 ]
+      │
+ 2262 │     m.t()
+      │     ─┬─  
+      │      ╰─── Can only call a submodule's actions. 't' is a trigger, which the submodule fires. Bind it with `when` instead
+      │
+      ├─[ test.sus:2262:2 ]
+      │
+ 2244 │     trigger t
+      │             ┬  
+      │             ╰── Trigger 't' defined here
+──────╯
+Warning: Not Instantiating test_call_submodule_trigger_with_args #() due to abstract typing errors
+      ╭─[ test.sus:2264:8 ]
+      │
+ 2264 │ module test_call_submodule_trigger_with_args {
+      │        ──────────────────┬──────────────────  
+      │                          ╰──────────────────── Not Instantiating test_call_submodule_trigger_with_args #() due to abstract typing errors
+──────╯
+Error: Can only call a submodule's actions. 't' is a trigger, which the submodule fires. Bind it with `when` instead
+      ╭─[ test.sus:2266:2 ]
+      │
+ 2266 │     m.t(3)
+      │     ─┬─  
+      │      ╰─── Can only call a submodule's actions. 't' is a trigger, which the submodule fires. Bind it with `when` instead
+      │
+      ├─[ test.sus:2266:2 ]
+      │
+ 2255 │     trigger t : int#(0..8) v
+      │             ┬  
+      │             ╰── Trigger 't' defined here
+──────╯
+Warning: Not Instantiating test_call_submodule_array_trigger #() due to abstract typing errors
+      ╭─[ test.sus:2268:8 ]
+      │
+ 2268 │ module test_call_submodule_array_trigger {
+      │        ────────────────┬────────────────  
+      │                        ╰────────────────── Not Instantiating test_call_submodule_array_trigger #() due to abstract typing errors
+──────╯
+Error: Can only call a submodule's actions. 't' is a trigger, which the submodule fires. Bind it with `when` instead
+      ╭─[ test.sus:2270:2 ]
+      │
+ 2270 │     ms[1].t()
+      │     ───┬───  
+      │        ╰───── Can only call a submodule's actions. 't' is a trigger, which the submodule fires. Bind it with `when` instead
+      │
+      ├─[ test.sus:2270:2 ]
+      │
+ 2244 │     trigger t
+      │             ┬  
+      │             ╰── Trigger 't' defined here
+──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
     │
@@ -6582,7 +6649,7 @@ Error: Excess output targets. Function returns 1 results, but 2 targets were giv
      │
   49 │     action pop'0 : -> T pop_data'1 {
      │            ─┬─  
-     │             ╰─── Interface 'pop' defined here
+     │             ╰─── Action 'pop' defined here
 ─────╯
 Warning: Unused Variable: This variable does not affect the output ports of this module
      ╭─[ test_old.sus:475:23 ]
@@ -6602,7 +6669,7 @@ Error: Excess argument. Function takes 0 args, but 1 were passed.
      │
   49 │     action pop'0 : -> T pop_data'1 {
      │            ─┬─  
-     │             ╰─── Interface 'pop' defined here
+     │             ╰─── Action 'pop' defined here
 ─────╯
 Warning: Unused Variable: This variable does not affect the output ports of this module
      ╭─[ test_old.sus:480:37 ]
@@ -9234,6 +9301,7 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for test_float_digit_separators #() as "test_float_digit_separators"
 [INFO  sus_compiler::codegen] Code generated for ActionForInlineAccess #() as "ActionForInlineAccess"
 [INFO  sus_compiler::codegen] Code generated for TriggerForInlineAccess #() as "TriggerForInlineAccess"
+[INFO  sus_compiler::codegen] Code generated for TriggerWithArgsForCall #() as "TriggerWithArgsForCall"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"
