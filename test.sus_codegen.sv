@@ -4174,6 +4174,31 @@ always_ff @(posedge clk) begin // latency mul1
 end
 endmodule // example_md #()
 
+// test_nested_default_array_literal #()
+module test_nested_default_array_literal(
+	/* clock */ input clk,
+	output /*mux_wire*/ logic[0:0] o
+);
+
+/*mux_wire*/ logic[0:0] myTensor[0:9][0:5][0:2];
+localparam[0:0] _1[0:9][0:5][0:2] = '{'{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}, '{'{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}, '{1'd1, 1'd1, 1'd1}}};
+wire[0:0] _2 = myTensor[9][5][2];
+always_comb begin // combinatorial myTensor
+	for(int _v0 = 0; _v0 < 10; _v0 = _v0 + 1) begin
+for(int _v1 = 0; _v1 < 6; _v1 = _v1 + 1) begin
+for(int _v2 = 0; _v2 < 3; _v2 = _v2 + 1) begin
+myTensor[_v0][_v1][_v2] = _1[_v0][_v1][_v2];
+end
+end
+end
+end
+always_comb begin // combinatorial o
+	o = _2;
+	// PATCH Vivado 23.1 Simulator Bug: 1-bit Conditional Assigns become don't care
+	o = o;
+end
+endmodule // test_nested_default_array_literal #()
+
 // TriggerWithArgsForCall #()
 module TriggerWithArgsForCall(
 	/* clock */ input clk,

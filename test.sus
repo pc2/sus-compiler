@@ -2269,3 +2269,8 @@ module test_call_submodule_array_trigger {
 	TriggerForInlineAccess[3] ms
 	ms[1].t()
 }
+// Issue #209: nested default array literals used to be treated as Unset and dropped
+module test_nested_default_array_literal {
+	int[3][6][10] myTensor = [[[1 ...] ...] ...]
+	output int o = myTensor[9][5][2]
+}

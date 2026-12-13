@@ -304,7 +304,10 @@ impl Value {
     pub fn is_unset(&self) -> bool {
         match self {
             Value::Unset => true,
-            Value::Array(values) => values.iter().all(|v| v.is_unset()),
+            Value::Array(values) => {
+                values.iter().all(|v| v.is_unset())
+                    && values.default.as_ref().is_none_or(|d| d.is_unset())
+            }
             Value::Bool(_)
             | Value::Integer(_)
             | Value::Float(_)

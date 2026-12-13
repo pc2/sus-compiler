@@ -285,6 +285,7 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_trigger #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_trigger_with_args #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_array_trigger #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated test_nested_default_array_literal #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -6171,6 +6172,15 @@ Error: Can only call a submodule's actions. 't' is a trigger, which the submodul
       │             ┬  
       │             ╰── Trigger 't' defined here
 ──────╯
+Warning: myTensor is effectively constant. Declare this wire as `gen` to make this explicit.
+      ╭─[ test.sus:2274:16 ]
+      │
+ 2274 │     int[3][6][10] myTensor = [[[1 ...] ...] ...]
+      │     ───────────┬──────┬───  
+      │                ╰──────────── myTensor = [[[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]]
+      │                       │     
+      │                       ╰───── myTensor is effectively constant. Declare this wire as `gen` to make this explicit.
+──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
     │
@@ -9302,6 +9312,7 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for ActionForInlineAccess #() as "ActionForInlineAccess"
 [INFO  sus_compiler::codegen] Code generated for TriggerForInlineAccess #() as "TriggerForInlineAccess"
 [INFO  sus_compiler::codegen] Code generated for TriggerWithArgsForCall #() as "TriggerWithArgsForCall"
+[INFO  sus_compiler::codegen] Code generated for test_nested_default_array_literal #() as "test_nested_default_array_literal"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"
