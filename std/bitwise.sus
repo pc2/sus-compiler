@@ -12,6 +12,26 @@ module ToOneHot #(int SIZE) : int#(0..SIZE - 1) selection'0 -> bool[SIZE] bits'0
 	bits[selection] = true
 }
 
+/// Creates a Thermometer encoding of the given integer. 
+///
+/// It enables all bits up to (and excluding) the selected index. 
+/// 
+/// Examples:
+/// ```sus
+/// ToThermometer#(SIZE: 5)(3) == [true, true, true, false, false]
+/// ToThermometer#(SIZE: 2)(0) == [false, false]
+/// ToThermometer#(SIZE: 2)(2) == [true, true]
+/// ```
+module ToThermometer #(int SIZE) : int#(0..SIZE) selection'0 -> bool[SIZE] bits'0 {
+    bits = [false ...]
+
+	for int I in 0..SIZE {
+        when selection > I {
+            bits[I] = true
+        }
+    }
+}
+
 /// This module returns the index of the first `true` bit in the given bitstring.
 /// If the whole bitstring is `false`, then `is_nonzero` is not fired. 
 /// If there is at least one set ('1') bit, `is_nonzero` triggers with the index of the first '1' bit. 
