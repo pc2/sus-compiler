@@ -573,8 +573,24 @@ impl LintContext<'_> {
                             for wr in writes {
                                 if let Some(flat_root) = wr.to.root.get_root_flat() {
                                     instruction_fanins[flat_root].push(instr_id);
+
+                                    match &wr.write_modifiers {
+                                        WriteModifiers::Connection { regs, nexts } => {
+                                            for r in regs {
+                                                if let Some((flat_p, _span)) = &r.reg_parameter {
+                                                    instruction_fanins[flat_root].push(*flat_p);
+                                                }
+                                            }
+                                            for n in nexts {
+                                                if let Some((flat_p, _span)) = &n.next_parameter {
+                                                    instruction_fanins[flat_root].push(*flat_p);
+                                                }
+                                            }
+                                        }
+                                        WriteModifiers::Initial { .. } => {}
+                                    }
                                     wr.to.for_each_input_wire_in_path(&mut |idx_wire| {
-                                        instruction_fanins[flat_root].push(idx_wire)
+                                        instruction_fanins[flat_root].push(idx_wire);
                                     });
                                 }
                             }
