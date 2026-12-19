@@ -401,8 +401,7 @@ module ParallelStore #(T, int NUM_PARALLEL_STATES) {
     }
 }
 
-/// The Semaphore is a construct for distributing a limited resource,
-/// such as memory buffers or compute units. 
+/// The Semaphore is a construct for distributing a limited resource, such as memory buffers or compute units. 
 /// It has an internal counter called the "permits" counter which keeps track of
 /// how many of the guarded resource have been given out thus far. 
 /// 
@@ -415,24 +414,44 @@ module ParallelStore #(T, int NUM_PARALLEL_STATES) {
 /// In this case, the Semaphore should be set to `INITIAL_PERMITS=0`, and then when a compute job becomes available `release()` first.
 module Semaphore#(int MAX, int INITIAL_PERMITS) {
     domain write
-    state int#(0..MAX+1) available_permits
-    output bool may_acquire'0 = available_permits != 0
-    int do_acquire = 0
-    action acquire'0 {
-        do_acquire = 1
-    }
+    state int#(0..MAX) available_permits
+
+    // Add a pipeline stage on may_acquire, so the critical path doesn't go through `available_permits != 0`
+    // Doubly so because most often MAX will be a power of two, which would bump `available_permits` up a bit
+    // This is not a problem since acquire and release are in different domains. No latency guarantees between them. 
+    state output bool may_acquire'0
+    action acquire'0
 
     domain read
-    int do_release = 0
-    action release'0 {
-        do_release = 1
+    action release'0
+
+    function true_acquire
+
+    bool permit_available = available_permits != 0
+    when acquire {
+        // Short-circuit. If multiple may_acquires are outstanding,
+        // we can't allow the may_acquire signal to go low for a moment after acquiring. 
+        when permit_available {
+            true_acquire()
+        } else {
+            may_acquire = false
+        }
+    }
+    when !may_acquire & permit_available {
+        may_acquire = true
+        true_acquire()
     }
 
-    available_permits = IntNarrow#(FROM: 0, TO: MAX+1)(available_permits - do_acquire + do_release)
+    available_permits = IntNarrow#(FROM: 0, TO: MAX)(available_permits - BoolToInt(true_acquire) + BoolToInt(release))
 
     domain reset
     action rst {
-        available_permits = INITIAL_PERMITS
+        if INITIAL_PERMITS == 0 {
+            may_acquire = false
+        } else {
+            may_acquire = true
+            available_permits = INITIAL_PERMITS - 1
+        }
     }
 }
 
