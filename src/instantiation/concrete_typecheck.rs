@@ -1245,6 +1245,7 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                 );
             }
         }
+        let has_no_elements = sm.array_dims.iter().any(|dim| *dim == IBig::from(0));
         for (_port_id, concrete_port, source_code_port, connecting_wire) in
             zip_eq3(&instance.interface_ports, &sub_module.ports, &sm.port_map)
         {
@@ -1266,6 +1267,7 @@ impl<'inst, 'l: 'inst> ModuleTypingContext<'l> {
                             .info_obj(submod_instr);
                     }
                 }
+                (Some(_concrete_port), None) if has_no_elements => {} // A submodule array of size 0 has no ports to use
                 (Some(_concrete_port), None) => {
                     // Port is enabled, but not used
                     self.errors

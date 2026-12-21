@@ -289,6 +289,10 @@
 [INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedOutputs #(N: 0)
 [INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedOutputs #(N: 2)
 [INFO  sus_compiler::instantiation::instantiator] Instantiated test_zero_sized_never_written #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedOutputs #(N: 1)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedSubmoduleArray #(N: 0)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedSubmoduleArray #(N: 2)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated test_zero_sized_submodule_array_unused_ports #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -4455,159 +4459,6 @@ Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exa
       │                        ──┬──  
       │                          ╰──── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
 ──────╯
-Warning: Unused port 'doubled'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'doubled'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1435 │     action put : int#(0..100) v -> int#(0..200) doubled {
-      │                                                 ───┬───  
-      │                                                    ╰───── Port 'doubled' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'fire'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'fire'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1441 │     trigger fire : int#(0..50) t -> bool resp
-      │             ──┬─  
-      │               ╰─── Port 'fire' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'last_resp'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'last_resp'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1442 │     output bool last_resp = false
-      │                 ────┬────  
-      │                     ╰────── Port 'last_resp' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'plain_in'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'plain_in'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1439 │     input bool plain_in
-      │                ────┬───  
-      │                    ╰───── Port 'plain_in' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'plain_out'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'plain_out'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1440 │     output bool plain_out = !plain_in
-      │                 ────┬────  
-      │                     ╰────── Port 'plain_out' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'put'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'put'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1435 │     action put : int#(0..100) v -> int#(0..200) doubled {
-      │            ─┬─  
-      │             ╰─── Port 'put' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'resp'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'resp'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1441 │     trigger fire : int#(0..50) t -> bool resp
-      │                                          ──┬─  
-      │                                            ╰─── Port 'resp' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 't'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 't'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1441 │     trigger fire : int#(0..50) t -> bool resp
-      │                                ┬  
-      │                                ╰── Port 't' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
-Warning: Unused port 'v'
-      ╭─[ test.sus:1520:21 ]
-      │
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── Unused port 'v'
-      │
-      ├─[ test.sus:1520:21 ]
-      │
- 1435 │     action put : int#(0..100) v -> int#(0..200) doubled {
-      │                               ┬  
-      │                               ╰── Port 'v' declared here
-      │ 
- 1520 │     SubmodArrayElem[0] elems
-      │                        ──┬──  
-      │                          ╰──── elems declared here
-──────╯
 Warning: Not Instantiating TestSubmoduleArrayErrors #() due to abstract typing errors
       ╭─[ test.sus:1522:8 ]
       │
@@ -6299,6 +6150,105 @@ Warning: Unused port 'c'
  2291 │     ZeroSizedOutputs #(N: 2) two
       │                              ─┬─  
       │                               ╰─── two declared here
+──────╯
+Warning: Unused port 'c'
+      ╭─[ test.sus:2297:30 ]
+      │
+ 2297 │     ZeroSizedOutputs #(N: 1)[N] subs
+      │                                 ──┬─  
+      │                                   ╰─── Unused port 'c'
+      │
+      ├─[ test.sus:2297:30 ]
+      │
+ 2281 │     output bool[N][3] c'1
+      │                       ┬  
+      │                       ╰── Port 'c' declared here
+      │ 
+ 2297 │     ZeroSizedOutputs #(N: 1)[N] subs
+      │                                 ──┬─  
+      │                                   ╰─── subs declared here
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:2304:34 ]
+      │
+ 2304 │     ZeroSizedSubmoduleArray #(N: 0) zero
+      │                                     ──┬─  
+      │                                       ╰─── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused port 'a'
+      ╭─[ test.sus:2304:34 ]
+      │
+ 2304 │     ZeroSizedSubmoduleArray #(N: 0) zero
+      │                                     ──┬─  
+      │                                       ╰─── Unused port 'a'
+      │
+      ├─[ test.sus:2304:34 ]
+      │
+ 2295 │     input bool[N] a'0
+      │                   ┬  
+      │                   ╰── Port 'a' declared here
+      │ 
+ 2304 │     ZeroSizedSubmoduleArray #(N: 0) zero
+      │                                     ──┬─  
+      │                                       ╰─── zero declared here
+──────╯
+Warning: Unused port 'b'
+      ╭─[ test.sus:2304:34 ]
+      │
+ 2304 │     ZeroSizedSubmoduleArray #(N: 0) zero
+      │                                     ──┬─  
+      │                                       ╰─── Unused port 'b'
+      │
+      ├─[ test.sus:2304:34 ]
+      │
+ 2296 │     output bool[N] b'1
+      │                    ┬  
+      │                    ╰── Port 'b' declared here
+      │ 
+ 2304 │     ZeroSizedSubmoduleArray #(N: 0) zero
+      │                                     ──┬─  
+      │                                       ╰─── zero declared here
+──────╯
+Warning: Clock 'Unconnected_clock_2' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:2305:34 ]
+      │
+ 2305 │     ZeroSizedSubmoduleArray #(N: 2) two
+      │                                     ─┬─  
+      │                                      ╰─── Clock 'Unconnected_clock_2' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused port 'a'
+      ╭─[ test.sus:2305:34 ]
+      │
+ 2305 │     ZeroSizedSubmoduleArray #(N: 2) two
+      │                                     ─┬─  
+      │                                      ╰─── Unused port 'a'
+      │
+      ├─[ test.sus:2305:34 ]
+      │
+ 2295 │     input bool[N] a'0
+      │                   ┬  
+      │                   ╰── Port 'a' declared here
+      │ 
+ 2305 │     ZeroSizedSubmoduleArray #(N: 2) two
+      │                                     ─┬─  
+      │                                      ╰─── two declared here
+──────╯
+Warning: Unused port 'b'
+      ╭─[ test.sus:2305:34 ]
+      │
+ 2305 │     ZeroSizedSubmoduleArray #(N: 2) two
+      │                                     ─┬─  
+      │                                      ╰─── Unused port 'b'
+      │
+      ├─[ test.sus:2305:34 ]
+      │
+ 2296 │     output bool[N] b'1
+      │                    ┬  
+      │                    ╰── Port 'b' declared here
+      │ 
+ 2305 │     ZeroSizedSubmoduleArray #(N: 2) two
+      │                                     ─┬─  
+      │                                      ╰─── two declared here
 ──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
@@ -9433,6 +9383,7 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for TriggerWithArgsForCall #() as "TriggerWithArgsForCall"
 [INFO  sus_compiler::codegen] Code generated for test_nested_default_array_literal #() as "test_nested_default_array_literal"
 [INFO  sus_compiler::codegen] Code generated for test_zero_sized_never_written #() as "test_zero_sized_never_written"
+[INFO  sus_compiler::codegen] Code generated for test_zero_sized_submodule_array_unused_ports #() as "test_zero_sized_submodule_array_unused_ports"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

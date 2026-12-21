@@ -4174,6 +4174,103 @@ always_ff @(posedge clk) begin // latency mul1
 end
 endmodule // example_md #()
 
+// test_zero_sized_submodule_array_unused_ports #()
+module test_zero_sized_submodule_array_unused_ports(
+	/* clock */ input clk
+);
+
+ZeroSizedSubmoduleArray_N_0 zero(
+	.clk(clk)
+	// (zero sized port) .a()
+	// (zero sized port) .b()
+);
+ZeroSizedSubmoduleArray_N_2 two(
+	.clk(clk),
+	.a(),
+	.b()
+);
+endmodule // test_zero_sized_submodule_array_unused_ports #()
+
+// ZeroSizedSubmoduleArray #(N: 2)
+module ZeroSizedSubmoduleArray_N_2(
+	/* clock */ input clk,
+	input wire[1:0] a,
+	output /*mux_wire*/ logic[1:0] b
+);
+
+genvar _g0;
+wire _1 = a[0];
+wire[0:0] _2;
+assign _2[0] = _1;
+/*mux_wire*/ logic[0:0] _subs_a[0:1];
+wire[0:0] _subs_b[0:1];
+wire _3 = _subs_b[0][0];
+wire _4 = a[1];
+wire[0:0] _5;
+assign _5[0] = _4;
+wire _6 = _subs_b[1][0];
+generate
+for(_g0 = 0; _g0 < 2; _g0 = _g0 + 1) begin : subs
+ZeroSizedOutputs_N_1 inst(
+	.clk(clk),
+	.a(_subs_a[_g0]),
+	.b(_subs_b[_g0]),
+	.c()
+);
+end
+endgenerate
+always_comb begin // combinatorial b
+	b[0] = _3;
+	b[1] = _6;
+end
+always_comb begin // combinatorial _subs_a
+	_subs_a[0] = _2;
+	_subs_a[1] = _5;
+end
+endmodule // ZeroSizedSubmoduleArray #(N: 2)
+
+// ZeroSizedSubmoduleArray #(N: 0)
+module ZeroSizedSubmoduleArray_N_0(
+	/* clock */ input clk
+	// (zero sized) input a
+	// (zero sized) output b
+);
+
+genvar _g0;
+generate
+for(_g0 = 0; _g0 < 0; _g0 = _g0 + 1) begin : subs
+ZeroSizedOutputs_N_1 inst(
+	.clk(clk),
+	.a(),
+	.b(),
+	.c()
+);
+end
+endgenerate
+endmodule // ZeroSizedSubmoduleArray #(N: 0)
+
+// ZeroSizedOutputs #(N: 1)
+module ZeroSizedOutputs_N_1(
+	/* clock */ input clk,
+	input wire[0:0] a,
+	(* shreg_extract = "no" *) output /*latency*/ logic[0:0] b,
+	(* shreg_extract = "no" *) output /*latency*/ logic[0:0] c[0:2]
+);
+
+wire _1 = a[0];
+wire _2 = a[0];
+wire _3 = a[0];
+wire _4 = a[0];
+always_ff @(posedge clk) begin // latency b
+	b[0] <= _1;
+end
+always_ff @(posedge clk) begin // latency c
+	c[0][0] <= _2;
+	c[1][0] <= _3;
+	c[2][0] <= _4;
+end
+endmodule // ZeroSizedOutputs #(N: 1)
+
 // test_zero_sized_never_written #()
 module test_zero_sized_never_written(
 	/* clock */ input clk
