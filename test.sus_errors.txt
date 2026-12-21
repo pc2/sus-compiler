@@ -286,6 +286,9 @@
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_trigger_with_args #()
 [ERROR sus_compiler::instantiation::instantiator] Failed to instantiate test_call_submodule_array_trigger #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated test_nested_default_array_literal #()
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedOutputs #(N: 0)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated ZeroSizedOutputs #(N: 2)
+[INFO  sus_compiler::instantiation::instantiator] Instantiated test_zero_sized_never_written #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated example_md #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated multiply_add #()
 [INFO  sus_compiler::instantiation::instantiator] Instantiated pow17 #()
@@ -6182,6 +6185,122 @@ Warning: myTensor is effectively constant. Declare this wire as `gen` to make th
       │                       ╰───── myTensor is effectively constant. Declare this wire as `gen` to make this explicit.
 ──────╯
 Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:2290:27 ]
+      │
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused port 'a'
+      ╭─[ test.sus:2290:27 ]
+      │
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── Unused port 'a'
+      │
+      ├─[ test.sus:2290:27 ]
+      │
+ 2279 │     input bool[N] a'0
+      │                   ┬  
+      │                   ╰── Port 'a' declared here
+      │ 
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── zero declared here
+──────╯
+Warning: Unused port 'b'
+      ╭─[ test.sus:2290:27 ]
+      │
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── Unused port 'b'
+      │
+      ├─[ test.sus:2290:27 ]
+      │
+ 2280 │     output bool[N] b'1
+      │                    ┬  
+      │                    ╰── Port 'b' declared here
+      │ 
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── zero declared here
+──────╯
+Warning: Unused port 'c'
+      ╭─[ test.sus:2290:27 ]
+      │
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── Unused port 'c'
+      │
+      ├─[ test.sus:2290:27 ]
+      │
+ 2281 │     output bool[N][3] c'1
+      │                       ┬  
+      │                       ╰── Port 'c' declared here
+      │ 
+ 2290 │     ZeroSizedOutputs #(N: 0) zero
+      │                              ──┬─  
+      │                                ╰─── zero declared here
+──────╯
+Warning: Clock 'Unconnected_clock_2' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+      ╭─[ test.sus:2291:27 ]
+      │
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── Clock 'Unconnected_clock_2' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
+──────╯
+Warning: Unused port 'a'
+      ╭─[ test.sus:2291:27 ]
+      │
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── Unused port 'a'
+      │
+      ├─[ test.sus:2291:27 ]
+      │
+ 2279 │     input bool[N] a'0
+      │                   ┬  
+      │                   ╰── Port 'a' declared here
+      │ 
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── two declared here
+──────╯
+Warning: Unused port 'b'
+      ╭─[ test.sus:2291:27 ]
+      │
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── Unused port 'b'
+      │
+      ├─[ test.sus:2291:27 ]
+      │
+ 2280 │     output bool[N] b'1
+      │                    ┬  
+      │                    ╰── Port 'b' declared here
+      │ 
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── two declared here
+──────╯
+Warning: Unused port 'c'
+      ╭─[ test.sus:2291:27 ]
+      │
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── Unused port 'c'
+      │
+      ├─[ test.sus:2291:27 ]
+      │
+ 2281 │     output bool[N][3] c'1
+      │                       ┬  
+      │                       ╰── Port 'c' declared here
+      │ 
+ 2291 │     ZeroSizedOutputs #(N: 2) two
+      │                              ─┬─  
+      │                               ╰─── two declared here
+──────╯
+Warning: Clock 'Unconnected_clock_1' has no driver. Non-input clocks require exactly one driving submodule. Defaulting to 'clk'
     ╭─[ test_old.sus:24:6 ]
     │
  24 │     int a = pow17(2)
@@ -9313,6 +9432,7 @@ Warning: Unused port 'y'
 [INFO  sus_compiler::codegen] Code generated for TriggerForInlineAccess #() as "TriggerForInlineAccess"
 [INFO  sus_compiler::codegen] Code generated for TriggerWithArgsForCall #() as "TriggerWithArgsForCall"
 [INFO  sus_compiler::codegen] Code generated for test_nested_default_array_literal #() as "test_nested_default_array_literal"
+[INFO  sus_compiler::codegen] Code generated for test_zero_sized_never_written #() as "test_zero_sized_never_written"
 [INFO  sus_compiler::codegen] Code generated for example_md #() as "example_md"
 [INFO  sus_compiler::codegen] Code generated for multiply_add #() as "multiply_add"
 [INFO  sus_compiler::codegen] Code generated for test_pow17 #() as "test_pow17"

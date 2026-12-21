@@ -2274,3 +2274,19 @@ module test_nested_default_array_literal {
 	int[3][6][10] myTensor = [[[1 ...] ...] ...]
 	output int o = myTensor[9][5][2]
 }
+// A zero-sized wire has nothing to write to, so it must not be reported as never written to
+module ZeroSizedOutputs #(int N) {
+	input bool[N] a'0
+	output bool[N] b'1
+	output bool[N][3] c'1
+	for int I in 0..N {
+		reg b[I] = a[I]
+		for int J in 0..3 {
+			reg c[J][I] = a[I]
+		}
+	}
+}
+module test_zero_sized_never_written {
+	ZeroSizedOutputs #(N: 0) zero
+	ZeroSizedOutputs #(N: 2) two
+}

@@ -4174,6 +4174,67 @@ always_ff @(posedge clk) begin // latency mul1
 end
 endmodule // example_md #()
 
+// test_zero_sized_never_written #()
+module test_zero_sized_never_written(
+	/* clock */ input clk
+);
+
+ZeroSizedOutputs_N_0 zero(
+	.clk(clk)
+	// (zero sized port) .a()
+	// (zero sized port) .b()
+	// (zero sized port) .c()
+);
+ZeroSizedOutputs_N_2 two(
+	.clk(clk),
+	.a(),
+	.b(),
+	.c()
+);
+endmodule // test_zero_sized_never_written #()
+
+// ZeroSizedOutputs #(N: 2)
+module ZeroSizedOutputs_N_2(
+	/* clock */ input clk,
+	input wire[1:0] a,
+	(* shreg_extract = "no" *) output /*latency*/ logic[1:0] b,
+	(* shreg_extract = "no" *) output /*latency*/ logic[1:0] c[0:2]
+);
+
+wire _1 = a[0];
+wire _2 = a[0];
+wire _3 = a[0];
+wire _4 = a[0];
+wire _5 = a[1];
+wire _6 = a[1];
+wire _7 = a[1];
+wire _8 = a[1];
+always_ff @(posedge clk) begin // latency b
+	b[0] <= _1;
+	b[1] <= _5;
+end
+always_ff @(posedge clk) begin // latency c
+	c[0][0] <= _2;
+	c[1][0] <= _3;
+	c[2][0] <= _4;
+	c[0][1] <= _6;
+	c[1][1] <= _7;
+	c[2][1] <= _8;
+end
+endmodule // ZeroSizedOutputs #(N: 2)
+
+// ZeroSizedOutputs #(N: 0)
+module ZeroSizedOutputs_N_0(
+	/* clock */ input clk
+	// (zero sized) input a
+	// (zero sized) output b
+	// (zero sized) output c
+);
+
+// PATCH XRT 2.16 over-zealous empty module DRC
+initial begin end
+endmodule // ZeroSizedOutputs #(N: 0)
+
 // test_nested_default_array_literal #()
 module test_nested_default_array_literal(
 	/* clock */ input clk,

@@ -5,6 +5,7 @@ use std::{
 };
 
 use ibig::error::OutOfBoundsError;
+use sus_proc_macro::get_builtin_type;
 
 use super::*;
 use crate::{instantiation::execute::ExecutionResult, to_string::display_maybe, util::zip_eq};
@@ -183,7 +184,7 @@ impl PathRange<usize> {
     /// The region is returned as the path to append to the wire's name: one index (`[3]`) or index range (`[2:5]`) per array dimension, and `.field` for struct fields
     pub fn find_unused_path(&self, typ: &ConcreteType) -> Option<String> {
         match self {
-            PathRange::Full(0) => Some(String::new()),
+            PathRange::Full(0) if has_slots(typ) => Some(String::new()),
             PathRange::Full(_) => None,
             PathRange::Partial(sub_ranges) => {
                 match typ {
@@ -224,6 +225,27 @@ impl PathRange<usize> {
                 }
                 None
             }
+        }
+    }
+}
+
+/// False if `typ` has no slots that could be written to, such as `bool[0]`, `bool[3][0]` or a struct without fields.
+fn has_slots(typ: &ConcreteType) -> bool {
+    match typ {
+        ConcreteType::Named { global_ref, .. } => match global_ref.id {
+            get_builtin_type!("int")
+            | get_builtin_type!("bool")
+            | get_builtin_type!("float")
+            | get_builtin_type!("double") => true,
+            _struct => typ
+                .unwrap_struct_instance()
+                .fields
+                .iter()
+                .any(|(_, field)| has_slots(&field.typ)),
+        },
+        ConcreteType::Array(arr) => {
+            let (content, sz) = arr.deref();
+            *sz.unwrap_integer() != IBig::from(0) && has_slots(content)
         }
     }
 }
